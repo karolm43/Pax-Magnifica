@@ -49,7 +49,7 @@ from src.api.context import (
     table_optional_request,
 )
 from src.api.demo_map import build_demo_grid
-from src.api.lobby_discovery import LobbyDiscovery, build_ad
+from src.api.lobby_discovery import LobbyDiscovery
 from src.api.playtest_watch import REQUEST_BODY_LIMIT, RequestInfo, current_request
 from src.api.routers import (
     accounts as accounts_routes,
@@ -178,6 +178,21 @@ def _middleware_ctx(request: Request) -> AppContext | None:
     return _table_ctx_from_request(request)
 
 
+def _join_first_response() -> JSONResponse:
+    return JSONResponse(
+        status_code=401, content={"detail": "Join the game from the lobby first."}
+    )
+
+
+def _open_table(access: _TableAccess) -> AppContext | JSONResponse:
+    """The table this request may use, or the refusal to answer with."""
+    if access.denial == "unauthorized":
+        return _join_first_response()
+    if access.denial == "unknown" or access.ctx is None or access.ctx.closing:
+        return _unknown_table_response()
+    return access.ctx
+
+
 def _unknown_table_response() -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": UNKNOWN_TABLE_DETAIL})
 
@@ -295,11 +310,13 @@ class _BodyLimit:
 
     The routes read their body inside the game lock and without a login, so an endless one would
     fill the memory and a slow one would stop the table. Counted while it arrives: the declared
-    ``Content-Length`` only refuses sooner.
+    ``Content-Length`` only refuses sooner. Bug reports are large, so only
+    ``bug_report.REPORTS_AT_ONCE`` of them are in memory at the same time (T-0932).
     """
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
+        self._reports = 0
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope["method"] not in _MUTATING_METHODS:
@@ -337,21 +354,43 @@ class _BodyLimit:
         if declared.isdecimal() and int(declared) > limit:
             await refuse(413, too_large)
             return
+        if report and self._reports >= bug_report.REPORTS_AT_ONCE:
+            await refuse(429, bug_report.TOO_MANY_REPORTS)
+            return
+        # Only an accepted report holds a place, and not while the rest of a refused one drains.
+        self._reports += report
+        try:
+            refusal = await self._receive(scope, receive, send, limit, report=report)
+        finally:
+            self._reports -= report
+        if refusal is not None:
+            status, more = refusal
+            await refuse(
+                status,
+                too_large
+                if status == 413
+                else "This request took too long to arrive. Try again.",
+            )
+
+    async def _receive(
+        self, scope: Scope, receive: Receive, send: Send, limit: int, *, report: bool
+    ) -> tuple[int, bool] | None:
+        """The body, then the app. A body that is too large or too slow: the status to refuse it
+        with, and whether more of it is still to come."""
+        more = True
         chunks = bytearray()
         try:
             async with asyncio.timeout(REPORT_BODY_TIMEOUT if report else BODY_TIMEOUT):
                 while more and len(chunks) <= limit:
                     message = await receive()
                     if message["type"] == "http.disconnect":
-                        return  # the client is gone and nothing has happened yet
+                        return None  # the client is gone and nothing has happened yet
                     chunks += message.get("body", b"")
                     more = message.get("more_body", False)
         except TimeoutError:
-            await refuse(408, "This request took too long to arrive. Try again.")
-            return
+            return 408, more
         if len(chunks) > limit:
-            await refuse(413, too_large)
-            return
+            return 413, more
         whole: Message | None = {"type": "http.request", "body": bytes(chunks), "more_body": False}
         del chunks
 
@@ -363,6 +402,7 @@ class _BodyLimit:
             return message
 
         await self.app(scope, replay, send)
+        return None
 
 
 def _is_local(forwarded_for: str | None, client: object) -> bool:
@@ -597,13 +637,14 @@ def create_app(
         identity = table_seats.resolve(
             token, local=local, prune=not (is_account or optional_table)
         )
-        if (
-            account is not None
-            and identity is not None
-            and identity.account_id not in (None, account.id)
+        login = account.id if account is not None else None
+        if identity is not None and (
+            identity.needs_login_of(login)
+            or (login is not None and identity.account_id not in (None, login))
         ):
-            # Somebody else's seat (T-0884): the token counts for nothing here, the login
-            # stays. A seat without an account (LAN, invite link) is not affected.
+            # Somebody else's seat (T-0884), or an account's seat without its login (T-0932):
+            # the token counts for nothing here, the login stays. A seat without an account
+            # (LAN, invite link) is not affected.
             token = None
             identity = table_seats.resolve(None, local=local, prune=False)
         raw_identity = identity  # seat/host token only, before any account layering
@@ -819,16 +860,9 @@ def create_app(
     ) -> Response:
         path = request.url.path
         access = await _access_for(request)
-        if access.denial == "unauthorized":
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Join the game from the lobby first."},
-            )
-        if access.denial == "unknown" or access.ctx is None:
-            return _unknown_table_response()
-        ctx = access.ctx
-        if ctx.closing:
-            return _unknown_table_response()
+        ctx = _open_table(access)
+        if isinstance(ctx, JSONResponse):
+            return ctx
         # In-flight counting on the TARGET table for hub routes (attempt 2
         # item 6): /tables/{id}/* resolves on the default table for identity,
         # but a close of the target must drain these handlers, never close the
@@ -866,10 +900,7 @@ def create_app(
                 if request.method == "OPTIONS" or _public_paths.search(path) or lobby_public:
                     identity = Identity(network=True)  # anonim: tylko dane jawne / dołączenie
                 elif table_seats.network:
-                    return JSONResponse(
-                        status_code=401,
-                        content={"detail": "Join the game from the lobby first."},
-                    )
+                    return _join_first_response()
                 else:
                     return JSONResponse(
                         status_code=403,
@@ -909,17 +940,9 @@ def create_app(
         # outside the game lock (no settle, no seq check), so scrypt-paced account
         # traffic never queues behind — or blocks — game moves.
         if request.method in _MUTATING_METHODS and not _ACCOUNT_PATHS.match(request.url.path):
-            access = await _access_for(request)
-            if access.denial == "unauthorized":
-                return JSONResponse(
-                    status_code=401,
-                    content={"detail": "Join the game from the lobby first."},
-                )
-            if access.denial == "unknown" or access.ctx is None:
-                return _unknown_table_response()
-            ctx = access.ctx
-            if ctx.closing:
-                return _unknown_table_response()
+            ctx = _open_table(await _access_for(request))
+            if isinstance(ctx, JSONResponse):
+                return ctx
             path = request.url.path
             # Zegar serwera: hold-play, pauza ochronna i boosty po czasie (RULES.md 54.10-54.15)
             # dosiadają TERAZ, raz, pod lockiem i przed walidacją żądania. ``settle_due`` sam
@@ -930,6 +953,15 @@ def create_app(
             async with ctx.service.broadcasts_after(ctx.game_lock):
                 if ctx.closing:
                     # Table closed while this request waited for its lock (T-0834).
+                    return _unknown_table_response()
+                # Who asks NOW (T-0932): the person may have lost the seat or the host's
+                # rights while this request waited. The route reads the same new answer.
+                request.state.table_access = None
+                access = await _access_for(request)
+                table_now = _open_table(access)
+                if isinstance(table_now, JSONResponse):
+                    return table_now
+                if table_now is not ctx:
                     return _unknown_table_response()
                 # Bind this table's registry/grid before settle_due and the route (T-0833).
                 ctx.bind_current_context()
@@ -1018,12 +1050,12 @@ def create_app(
     app.state.hub = tables_routes.HubState(now_fn)
     app.state.public = public
     # UDP lobby discovery (RULES.md 44.5b): only when a port was given (never in tests).
-    # ``build_ad`` reads the seat registry lazily, so replies always describe the live lobby.
+    # ``own_ad`` reads the seat registry lazily, so replies always describe the live lobby.
     if discovery_port is not None and not public:
         ctx.discovery = LobbyDiscovery(
             server_id=ctx.server_id,
             http_port=public_port,
-            ad=lambda: build_ad(seats, ctx.server_id, **network_routes.listing_details(ctx)),
+            ad=lambda: network_routes.own_ad(ctx),
             listed=lambda: seats.listed,
             port=discovery_port,
         )
@@ -1107,33 +1139,17 @@ def create_app(
     async def _revalidate_sockets(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        # Severing prep (attempt 2 item 3): capture the tables this account hosts
-        # BEFORE the route runs — deleting the account clears host_account_id in
-        # the DB (ON DELETE SET NULL), after which the host is unfindable.
         sever = _sever_account.match(request.url.path)
         is_sever_call = sever is not None and (
             (sever.group(2) in ("/block", "/reset-password") and request.method == "POST")
             or (sever.group(2) is None and request.method == "DELETE")
         )
-        sever_tables: set[str] | None = None
-        sever_target = 0
-        if is_sever_call and sever is not None:
-            sever_target = int(sever.group(1))
-            sever_tables = await asyncio.to_thread(
-                tables_routes.host_tables_of, account_store, tables, sever_target
-            )
         response = await call_next(request)
         # Account severing (T-0832 carry-over, T-0835): a successful block, delete
         # or password reset kills the account's seat tokens and live sockets at
         # every table before this response reaches the client.
-        if (
-            is_sever_call
-            and sever_tables is not None
-            and 200 <= response.status_code < 300
-        ):
-            await tables_routes.sever_account_everywhere(
-                app, sever_target, host_table_ids=sever_tables
-            )
+        if is_sever_call and sever is not None and 200 <= response.status_code < 300:
+            await tables_routes.sever_account_everywhere(app, int(sever.group(1)))
         # Account/hub paths resolve on the default table but must not bind it
         # (full-state load on the loop, attempt 3 item 3); their handlers
         # revalidate the target table's manager themselves.
@@ -1154,14 +1170,18 @@ def create_app(
         local = not public and _is_local(
             websocket.headers.get("x-forwarded-for"), websocket.client
         )
-        access = await _resolve_access(
-            websocket.headers,
-            websocket.query_params,
-            websocket.cookies,
-            is_account=False,
-            local=local,
-            optional_table=False,
-        )
+
+        async def who() -> _TableAccess:
+            return await _resolve_access(
+                websocket.headers,
+                websocket.query_params,
+                websocket.cookies,
+                is_account=False,
+                local=local,
+                optional_table=False,
+            )
+
+        access = await who()
         if access.denial == "unknown":
             # Unknown table: a clean application close (accept first, like 4401).
             await websocket.accept()
@@ -1210,6 +1230,19 @@ def create_app(
                 with contextlib.suppress(Exception):
                     await websocket.close(code=TABLE_CLOSE_CODE)
                 return
+            # Ask again who this is (T-0932): a removal that finished while accept() was in
+            # flight has not seen this socket. From here on the manager knows it, so a later
+            # one closes it. By the login too, which the manager cannot check.
+            access = await who()
+            if manager.identity_of(websocket) is None or access.identity is None:
+                manager.disconnect(websocket)
+                with contextlib.suppress(Exception):
+                    await websocket.close(code=4401)
+                return
+            identity, token = access.identity, access.token
+            manager.register(
+                websocket, identity, token=token if identity.network else None, local=local
+            )
             # Disconnect hand-over (RULES 65.10): presence is read from the manager, this
             # socket included — a covered seat is returned at once, before its first envelope.
             # The settle revalidated before its lock wait; a rotation may have landed DURING

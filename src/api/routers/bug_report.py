@@ -29,6 +29,11 @@ from src.api.context import AppContext, get_ctx
 
 router = APIRouter(prefix="/bug-report", tags=["bug-report"])
 
+REPORTS_AT_ONCE = 3
+"""Reports received and written at the same time (T-0932): one may have 16 MB. Counted in
+``app._BodyLimit``, because the whole body is in memory before this router is asked."""
+TOO_MANY_REPORTS = "Other bug reports are being sent right now. Try again in a moment."
+
 
 class BugReportRequest(BaseModel):
     """Zgłoszenie z przeglądarki."""

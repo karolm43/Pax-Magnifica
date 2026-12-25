@@ -31,7 +31,13 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.api.accounts import Account, AccountError, AccountStore, TableMeta
+from src.api.accounts import (
+    Account,
+    AccountError,
+    AccountNotFoundError,
+    AccountStore,
+    TableMeta,
+)
 from src.api.actor import AccountOnly, identity_of
 from src.api.context import (
     DEFAULT_TABLE_ID,
@@ -374,15 +380,6 @@ def _view(meta: TableMeta, tables: TableRegistry) -> TableView:
     )
 
 
-def host_tables_of(store: AccountStore, tables: TableRegistry, account_id: int) -> set[str]:
-    """Tables whose host is this account, DB rows plus the in-memory mirror."""
-    ids = {t.table_id for t in store.list_tables() if t.host_account_id == account_id}
-    for table_id in tables.ids():
-        if tables.table_host(table_id) == account_id:
-            ids.add(table_id)
-    return ids
-
-
 def _schedule_meta_drop(
     loop: asyncio.AbstractEventLoop,
     tables: TableRegistry,
@@ -425,70 +422,78 @@ def _begin_close(
         _schedule_meta_drop(loop, tables, store, table_id, handle, hub)
 
 
-@dataclass
-class _Handover:
-    host_account_id: int | None = None
+def _hosts(tables: TableRegistry, table_id: str, ctx: AppContext, account_id: int) -> bool:
+    """Whether the account hosts the table NOW: the caller holds the game lock. Asked before
+    it, a hand-over that was still running would be missed (T-0932)."""
+    return account_id in (tables.table_host(table_id), ctx.seats.host_account_id)
 
 
 async def _handover(
-    store: AccountStore,
-    tables: TableRegistry,
-    table_id: str,
-    ctx: AppContext,
-    *,
-    was_host: bool,
-) -> _Handover:
-    """Next seated account hosts after the host leaves pre-start (caller holds the
-    game lock); members whose account is missing or blocked are skipped
-    (attempt 3 item 6); no successor clears the host in DB and registry. The
-    empty-table case is the caller's (it also tears the table down)."""
-    meta = await asyncio.to_thread(store.get_table, table_id)
-    current = meta.host_account_id if meta else tables.table_host(table_id)
-    if not was_host:
-        return _Handover(host_account_id=current)
-    members = await asyncio.to_thread(ctx.seats.members)
+    store: AccountStore, tables: TableRegistry, table_id: str, ctx: AppContext
+) -> None:
+    """The next account at the table hosts, after ``_end_host_rights`` (caller holds the game
+    lock); members whose account is missing or blocked are skipped (attempt 3 item 6).
+
+    In a running game only a seated member follows, because a host without a seat sees every
+    card, and first all links without an account are renewed: the old host knows them (R44
+    44.5b, T-0932). The empty-table case is the caller's (it also tears the table down)."""
+    started = await _started_async(ctx)
+    if started:
+        await asyncio.to_thread(ctx.seats.renew_open_links)
+    listed = await asyncio.to_thread(store.get_table, table_id) is not None
     nxt: int | None = None
-    for member in members:
+    for member in await asyncio.to_thread(ctx.seats.members):
         if member.account_id is None:
             continue
+        if started and ctx.seats.member_seat(member.member_id) is None:
+            continue
         successor = await asyncio.to_thread(store.get_account, member.account_id)
-        if successor is not None and not successor.blocked:
-            nxt = successor.id
-            break
-    if nxt is not None:
-        if meta is not None:
-            await asyncio.to_thread(store.set_table_host, table_id, nxt)
-        tables.set_table_host(table_id, nxt)
-        await asyncio.to_thread(ctx.seats.set_host_account, nxt)
-        return _Handover(host_account_id=nxt)
-    if meta is not None:
-        await asyncio.to_thread(store.set_table_host, table_id, None)
+        if successor is None or successor.blocked:
+            continue
+        if listed:
+            try:
+                await asyncio.to_thread(store.set_table_host, table_id, successor.id)
+            except AccountNotFoundError:
+                continue  # deleted since the line above
+        nxt = successor.id
+        break
+    tables.set_table_host(table_id, nxt)
+    await asyncio.to_thread(ctx.seats.set_host_account, nxt)
+
+
+async def _end_host_rights(store: AccountStore, tables: TableRegistry, table_id: str) -> None:
+    """Nobody hosts from here on. BEFORE the host's seat goes (T-0932): their login without a
+    seat is a host who sees every card. In the database too, or a crash would bring them back."""
     tables.set_table_host(table_id, None)
-    await asyncio.to_thread(ctx.seats.set_host_account, None)
-    return _Handover()
+    meta = await asyncio.to_thread(store.get_table, table_id)
+    if meta is not None and meta.host_account_id is not None:
+        await asyncio.to_thread(store.set_table_host, table_id, None)
 
 
-async def sever_account_everywhere(
-    app: object, account_id: int, *, host_table_ids: set[str] | None = None
-) -> None:
+async def remove_host(app: object, table_id: str, ctx: AppContext, member_id: str) -> None:
+    """The host removes themselves (``/lobby/kick``; caller holds the game lock)."""
+    store: AccountStore = app.state.accounts  # type: ignore[attr-defined]
+    tables: TableRegistry = app.state.tables  # type: ignore[attr-defined]
+    await _end_host_rights(store, tables, table_id)
+    await asyncio.to_thread(ctx.seats.remove, member_id)
+    await _handover(store, tables, table_id, ctx)
+    await ctx.service.broadcast()  # the next host's browser asks again who it is
+
+
+async def sever_account_everywhere(app: object, account_id: int) -> None:
     """Block/delete/reset severing (T-0832 carry-over): kill seat tokens + sockets.
 
     Called by the app middleware after a successful admin block/delete/reset, so
     the HTTP response only returns once every table dropped the account. The
     empty-check, hand-over and close initiation all happen under each table's
     game lock (attempt 2 item 5), so a concurrent join cannot slip a token onto
-    a vanishing table. ``host_table_ids`` is captured by the middleware BEFORE
-    the admin route runs — deleting the account clears the DB host column.
+    a vanishing table.
     """
     store: AccountStore = app.state.accounts  # type: ignore[attr-defined]
     tables: TableRegistry = app.state.tables  # type: ignore[attr-defined]
     hub: HubState | None = getattr(app.state, "hub", None)  # type: ignore[attr-defined]
     if hub is not None:
         hub.forget(account_id)
-    if host_table_ids is None:
-        host_table_ids = await asyncio.to_thread(
-            host_tables_of, store, tables, account_id
-        )
     loop = asyncio.get_running_loop()
     # Live tables plus closing/pending ones (attempt 3 item 6): a pending table's
     # seat registry is still writable, and kicking there is what makes the
@@ -496,9 +501,7 @@ async def sever_account_everywhere(
     all_ids = list(dict.fromkeys([*tables.ids(), *tables.pending_ids()]))
     for table_id in all_ids:
         try:
-            await _sever_at_table(
-                loop, store, tables, hub, table_id, account_id, host_table_ids
-            )
+            await _sever_at_table(loop, store, tables, hub, table_id, account_id)
         except Exception:  # noqa: BLE001 - one table must not stop the others
             log.exception("Severing account %s at table %r failed", account_id, table_id)
 
@@ -510,7 +513,6 @@ async def _sever_at_table(
     hub: HubState | None,
     table_id: str,
     account_id: int,
-    host_table_ids: set[str],
 ) -> None:
     entry = tables.entry(table_id)
     pending = tables.pending_close(table_id)
@@ -518,10 +520,7 @@ async def _sever_at_table(
     if table is None:
         return
     ctx = table.ctx
-    kicked = False
-    was_host = (
-        table_id in host_table_ids or tables.table_host(table_id) == account_id
-    )
+    kicked = was_host = False
     # Count this severing on the pending table itself (attempt 4 item 1): the
     # close drain then cannot shut the store while the kick persists its seat
     # removal, so the kick is never silently lost to a racing close. The final
@@ -533,6 +532,9 @@ async def _sever_at_table(
     ctx.begin_request()
     try:
         async with ctx.game_lock:
+            was_host = _hosts(tables, table_id, ctx, account_id)
+            if was_host:
+                await _end_host_rights(store, tables, table_id)
             if not table.store_closed:
                 kicked = await asyncio.to_thread(ctx.seats.kick_account, account_id)
             # Close the account's sockets (4401) once, here under the lock, before
@@ -540,49 +542,32 @@ async def _sever_at_table(
             await ctx.manager.close_for_account(account_id)
             if entry is None or table.store_closed:
                 # Closing/pending: the kick above (skipped when already shut —
-                # the check on open handles deleted/blocked) — plus clearing
-                # the host everywhere so DB and memory agree later (item 4).
-                if was_host:
-                    tables.set_table_host(table_id, None)
-                    if not table.store_closed:
-                        await asyncio.to_thread(ctx.seats.set_host_account, None)
-                    meta = await asyncio.to_thread(store.get_table, table_id)
-                    if meta is not None and meta.host_account_id == account_id:
-                        await asyncio.to_thread(
-                            store.set_table_host, table_id, None
-                        )
-                return
-            started = await _started_async(ctx)
-            if started:
-                if was_host:
-                    # No hand-over after the start, but clear the host in memory
-                    # AND the DB (item 4), never leaving the severed account
-                    # recorded as host after a restart.
-                    tables.set_table_host(table_id, None)
+                # the check on open handles deleted/blocked). Memory and DB
+                # already name no host; the save of an open store follows.
+                if was_host and not table.store_closed:
                     await asyncio.to_thread(ctx.seats.set_host_account, None)
-                    meta = await asyncio.to_thread(store.get_table, table_id)
-                    if meta is not None and meta.host_account_id == account_id:
-                        await asyncio.to_thread(
-                            store.set_table_host, table_id, None
-                        )
                 return
-            if kicked or was_host:
+            if await _started_async(ctx):
+                # The game goes on: the next seated person hosts (T-0932) and a bot
+                # covers the seat after the grace (RULES 65.10).
+                if was_host:
+                    await _handover(store, tables, table_id, ctx)
+                    await ctx.service.broadcast()
+            elif kicked or was_host:
                 if not ctx.seats.members():
-                    tables.set_table_host(table_id, None)
+                    await _end_host_rights(store, tables, table_id)
                     await asyncio.to_thread(ctx.seats.set_host_account, None)
                     if table_id != DEFAULT_TABLE_ID:
-                        meta = await asyncio.to_thread(store.get_table, table_id)
-                        if meta is not None:
-                            await asyncio.to_thread(
-                                store.set_table_host, table_id, None
-                            )
+                        if await asyncio.to_thread(store.get_table, table_id) is not None:
                             await asyncio.to_thread(store.mark_table_closing, table_id)
                         _begin_close(loop, tables, store, table_id, hub)
                 elif was_host:
-                    await _handover(store, tables, table_id, ctx, was_host=True)
+                    await _handover(store, tables, table_id, ctx)
+        if not ctx.closing:
+            await ctx.service.flush_broadcast()  # still counted, so the store stays open
     finally:
         ctx.end_request()
-    if kicked:
+    if kicked or was_host:
         await ctx.manager.revalidate_if_stale()
 
 
@@ -634,7 +619,8 @@ async def post_table(body: CreateTableRequest, request: Request) -> TableView:
             charged = sum(
                 1
                 for meta in metas
-                if meta.host_account_id == account.id
+                # Without a host the creator pays: removing oneself must not free the slot.
+                if account.id == (meta.host_account_id or meta.creator_account_id)
                 and (
                     tables.entry(meta.table_id) is not None
                     or tables.pending_close(meta.table_id) is not None
@@ -678,11 +664,17 @@ async def post_table(body: CreateTableRequest, request: Request) -> TableView:
     "/tables/{table_id}/invite", dependencies=[AccountOnly], response_model=TableView
 )
 def post_invite(table_id: str, body: InviteRequest, request: Request) -> TableView:
-    """Invite an account (by id or nick) to a table; creator/host only."""
+    """Invite an account (by id or nick) to a table; the host, or its creator who sits there."""
     account = _account(request)
     store = _store(request)
     meta = _visible_meta(store, account, table_id)
-    if account.id not in (meta.creator_account_id, meta.host_account_id):
+    entry = _tables(request).entry(table_id)
+    at_table = entry is not None and any(
+        member.account_id == account.id for member in entry.ctx.seats.members()
+    )
+    if account.id != meta.host_account_id and not (
+        account.id == meta.creator_account_id and at_table
+    ):
         raise HTTPException(status_code=403, detail="Only the table host can invite.")
     if (body.account_id is None) == (body.nick is None):
         raise HTTPException(
@@ -723,6 +715,7 @@ async def post_join(table_id: str, request: Request) -> JoinResponse:
     async with ctx.game_lock:
         if ctx.closing:
             raise _not_found()
+        account = await _account_async(request)  # blocked while this waited (T-0932)?
         seats = ctx.seats
         # Full-state read off the event loop (attempt 3 item 3), lock still held.
         state = await asyncio.to_thread(ctx.service.current_state)
@@ -780,22 +773,20 @@ async def post_leave(table_id: str, request: Request) -> LeaveResponse:
     account = await _account_async(request)
     store = _store(request)
     tables = _tables(request)
-    meta = await _visible_meta_async(store, account, table_id)
+    await _visible_meta_async(store, account, table_id)
     entry = _entry(tables, table_id)
     ctx = entry.ctx
     loop = asyncio.get_running_loop()
-    host_account_id: int | None = meta.host_account_id
     kicked = False
     async with ctx.game_lock:
         if ctx.closing:
             raise _not_found()
         started = await _started_async(ctx)
         member = ctx.seats.member_for_account(account.id)
-        was_host = (
-            meta.host_account_id == account.id
-            or tables.table_host(table_id) == account.id
-        )
+        was_host = _hosts(tables, table_id, ctx, account.id)
         if not started and (member is not None or was_host):
+            if was_host:
+                await _end_host_rights(store, tables, table_id)
             if member is not None:
                 await asyncio.to_thread(ctx.seats.kick, member.member_id)
                 kicked = True
@@ -803,19 +794,16 @@ async def post_leave(table_id: str, request: Request) -> LeaveResponse:
                 # empty-table close below can race it with the table-close code.
                 await ctx.manager.close_for_account(account.id)
             if not ctx.seats.members():
-                tables.set_table_host(table_id, None)
+                # Nobody is left, also when the host never took a seat. Mark closing
+                # durably BEFORE answering (item 1), then begin the close - all
+                # under the lock.
+                await _end_host_rights(store, tables, table_id)
                 await asyncio.to_thread(ctx.seats.set_host_account, None)
-                host_account_id = None
-                # Clear the DB host too (item 5), mark closing durably BEFORE
-                # answering (item 1), then begin the close — all under the lock.
-                await asyncio.to_thread(store.set_table_host, table_id, None)
                 await asyncio.to_thread(store.mark_table_closing, table_id)
                 _begin_close(loop, tables, store, table_id, _hub(request))
             elif was_host:
-                result = await _handover(
-                    store, tables, table_id, ctx, was_host=True
-                )
-                host_account_id = result.host_account_id
+                await _handover(store, tables, table_id, ctx)
+        host_account_id = tables.table_host(table_id)
     if kicked:
         # Pre-start only (closed above, under the lock): a started game's seat
         # and socket stay put (item 13).
@@ -825,8 +813,9 @@ async def post_leave(table_id: str, request: Request) -> LeaveResponse:
 
 @router.delete("/tables/{table_id}", dependencies=[AccountOnly], response_model=Ok)
 async def delete_table(table_id: str, request: Request) -> Ok:
-    """Delete a table: the creator before the start, its host once finished, or
-    an admin at any time (attempt 3 item 2 — a finished table keeps its store
+    """Delete a table: the creator before the start or while nobody hosts it (it
+    counts against their cap, T-0932), its host once finished, or an admin at any
+    time (attempt 3 item 2 — a finished table keeps its store
     open and counts against its host's cap, so the host must be able to free it).
 
     Closing goes through ``close_soon`` (never ``await close()``): a handler on
@@ -853,13 +842,18 @@ async def delete_table(table_id: str, request: Request) -> Ok:
         return account.is_admin or is_creator or is_host(row)
 
     def may_delete(row: TableMeta, started: bool, finished: bool) -> bool:
-        return account.is_admin or (is_creator and not started) or (is_host(row) and finished)
+        hostless = row.host_account_id is None and tables.table_host(table_id) is None
+        return (
+            account.is_admin
+            or (is_creator and (hostless or not started))
+            or (is_host(row) and finished)
+        )
 
     refused = HTTPException(
         status_code=403,
         detail=(
-            "Only the creator before the start, the host of a closing or "
-            "finished table, or an admin, can delete this table."
+            "Only the creator before the start or while nobody hosts it, the host "
+            "of a closing or finished table, or an admin, can delete this table."
         ),
     )
     retry = pending is not None or meta.closing
@@ -975,7 +969,7 @@ __all__ = [
     "ONLINE_WINDOW_SECONDS",
     "HubMessage",
     "HubState",
-    "host_tables_of",
+    "remove_host",
     "router",
     "sever_account_everywhere",
 ]

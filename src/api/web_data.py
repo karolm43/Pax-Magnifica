@@ -264,7 +264,8 @@ def _build_web_data_uncached(
       jest błąd — po prostu nikt nie ma w tym momencie wglądu w pełną rękę, więc
       pokazujemy same liczniki. Dokument buduje się normalnie.
     """
-    # R6.6: brak jawnego viewera → aktywny gracz jako perspektywa domyślna (tylko tryb lokalny).
+    # R6.6: without an explicit viewer a local game is shown from its only person's side, else
+    # from the active player's (local mode only).
     # W trybie ścisłym (sieć) NIE ma fallbacku do aktywnego gracza: ``viewing_player=None`` to
     # obserwator i nie może zobaczyć ukrytej agendy Covert Legislation nawet, gdy mówcą jest
     # aktywny gracz (H10/observer leak, RULES.md 44.3).

@@ -23,6 +23,7 @@ vi.mock("@/api/useGameState", () => ({ useGameState: () => ({ data: mocks.gameSt
 vi.mock("@/api/useBoardEditor", () => ({
   useBoardEditor: () => ({ activateSystem: mocks.activateSystem }),
 }));
+vi.mock("@/domains/network/useIsSpectator", () => ({ useIsSpectator: () => false }));
 vi.mock("@/hooks/useViewerSeat", () => ({ useViewerSeat: () => ({ faction: "sol" }) }));
 
 const player = (faction: string) =>

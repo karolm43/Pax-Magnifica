@@ -46,6 +46,8 @@ class _Connection:
     identity: Identity
     token: str | None
     local: bool
+    login: int | None = None
+    """The account logged in when the socket was opened (``Identity.needs_login_of``)."""
 
 
 class ConnectionManager:
@@ -75,7 +77,15 @@ class ConnectionManager:
     ) -> None:
         """Akceptuje połączenie i zapisuje tożsamość oraz dane do późniejszej weryfikacji."""
         await websocket.accept()
-        self._connections[websocket] = _Connection(identity=identity, token=token, local=local)
+        self.register(websocket, identity, token=token, local=local)
+
+    def register(
+        self, websocket: WebSocket, identity: Identity, *, token: str | None, local: bool
+    ) -> None:
+        """Who this accepted socket is, from now on."""
+        self._connections[websocket] = _Connection(
+            identity=identity, token=token, local=local, login=identity.login_account_id
+        )
 
     def disconnect(self, websocket: WebSocket) -> None:
         """Usuwa połączenie z rejestru (bez zamykania)."""
@@ -147,21 +157,25 @@ class ConnectionManager:
         closes nothing and does not clear the stale flag, so a revoked link never counts
         as present even before the next revalidation sweep runs.
         """
-        ids: set[str] = set()
-        for connection in self._connections.values():
-            identity = (
-                self._identity_for(connection)
-                if self._stale and self._resolve is not None
-                else connection.identity
-            )
-            if (
-                identity is not None
-                and identity.player_id is not None
-                and not identity.spectator
-                and not identity.bot
-            ):
-                ids.add(identity.player_id)
-        return frozenset(ids)
+        return frozenset(
+            identity.player_id
+            for identity in self._live_identities()
+            if identity.player_id is not None and not identity.spectator and not identity.bot
+        )
+
+    def host_without_seat(self) -> bool:
+        """Whether a host who sits nowhere is connected (test mode, RULES 65.10)."""
+        return any(i.host and i.player_id is None for i in self._live_identities())
+
+    def _live_identities(self) -> list[Identity]:
+        """Every socket's identity as of now, see ``player_ids``."""
+        resolved = (
+            self._identity_for(connection)
+            if self._stale and self._resolve is not None
+            else connection.identity
+            for connection in self._connections.values()
+        )
+        return [identity for identity in resolved if identity is not None]
 
     def has_player(self, player_id: str) -> bool:
         """Whether any live connection carries ``player_id`` (a remount still online)."""
@@ -173,9 +187,12 @@ class ConnectionManager:
     def _identity_for(self, connection: _Connection) -> Identity | None:
         """Przelicza tożsamość; token miejsca MUSI nadal działać (bez fallbacku hosta)."""
         assert self._resolve is not None
-        if connection.token is not None:
-            return self._resolve(connection.token, local=False)
-        return self._resolve(None, local=connection.local)
+        if connection.token is None:
+            return self._resolve(None, local=connection.local)
+        identity = self._resolve(connection.token, local=False)
+        if identity is not None and identity.needs_login_of(connection.login):
+            return None  # a waiting member without a login got a seat
+        return identity
 
     async def revalidate(self) -> None:
         """Przelicza tożsamości wszystkich połączeń; wygasłe zamyka kodem 4401.
@@ -197,9 +214,7 @@ class ConnectionManager:
                 dropped.append(websocket)
                 continue
             if identity != connection.identity:
-                self._connections[websocket] = _Connection(
-                    identity=identity, token=connection.token, local=connection.local
-                )
+                connection.identity = identity
         self._stale = False
         # Phase 2: close the dropped sockets; a failing or stuck close never stops others.
         await self._close(dropped, code=4401)

@@ -92,6 +92,15 @@ describe("MainMenu", () => {
     vi.unstubAllGlobals();
   });
 
+  // T-0932: a running solo game keeps network mode, but nobody can join it.
+  it.each([
+    [true, "Network lobby open"],
+    [false, "Local server"],
+  ])("network mode with lobby_open %s says %s", (lobby_open, label) => {
+    setup({ network: true, authenticated: true, player_id: "p1", host: true, lobby_open });
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
   // T-0837: local mode keeps the profile chip exactly as before — a disabled
   // "Sign in", and no account request at all.
   it("local mode: profile chip is unchanged and asks for no account", async () => {

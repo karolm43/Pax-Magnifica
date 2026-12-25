@@ -58,11 +58,20 @@ class SeatTakeover:
         return self._frozen_since is not None
 
     def connected_human_ids(self, ctx: AppContext, state: GameState) -> frozenset[str]:
-        """Human seats of ``state`` with a live socket RIGHT NOW (the one definition)."""
+        """Human seats of ``state`` with a live socket RIGHT NOW (the one definition).
+
+        A removed person is absent whatever socket is still open (RULES 65.10, T-0932): their
+        seat gets the usual grace and cover, and the old link never takes it back. A host who
+        plays for everyone sits nowhere, yet their own seat has its person.
+        """
+        removed = self._without_link(ctx, state)
+        present = ctx.manager.player_ids()
+        if ctx.seats.host_home is not None and ctx.manager.host_without_seat():
+            present |= {ctx.seats.host_home}
         return frozenset(
             pid
-            for pid in ctx.manager.player_ids()
-            if bot_seat.is_human_seat(state.players.get(pid))
+            for pid in present
+            if pid not in removed and bot_seat.is_human_seat(state.players.get(pid))
         )
 
     def bot_must_wait(self, ctx: AppContext, state: GameState) -> bool:
@@ -77,9 +86,7 @@ class SeatTakeover:
             return False
         return not self.connected_human_ids(ctx, state)
 
-    def _sync_presence(
-        self, ctx: AppContext, state: GameState, now: float, kicked: frozenset[str]
-    ) -> frozenset[str]:
+    def _sync_presence(self, ctx: AppContext, state: GameState, now: float) -> frozenset[str]:
         """Derives gone/frozen from the live sockets; returns the connected human seats."""
         connected = self.connected_human_ids(ctx, state)
         if connected:
@@ -96,11 +103,7 @@ class SeatTakeover:
         elif self._frozen_since is None:
             self._frozen_since = now
         for pid, player in state.players.items():
-            if (
-                pid in kicked
-                or not bot_seat.is_human_seat(player)
-                or bot_seat.covered(player)
-            ):
+            if not bot_seat.is_human_seat(player) or bot_seat.covered(player):
                 self._gone_since.pop(pid, None)
             elif pid not in connected and pid not in self._gone_since:
                 self._gone_since[pid] = now
@@ -135,17 +138,15 @@ class SeatTakeover:
             return False
         state = ctx.service.current_state()
 
-        kicked = self._kicked(ctx, state)
-        connected = self._sync_presence(ctx, state, now, kicked)
+        connected = self._sync_presence(ctx, state, now)
         changed = False
 
-        # Returns first, at once — except a kicked seat stays with its bot (E): a stale
-        # socket must not hand it back. Given to a person again (token restored), the next
-        # settle returns it as usual.
+        # Returns first, at once. A removed person's seat stays with its bot (E): it is never
+        # ``connected`` until the host gives it a new link.
         for pid in sorted(
             pid
             for pid, player in state.players.items()
-            if bot_seat.covered(player) and pid in connected and pid not in kicked
+            if bot_seat.covered(player) and pid in connected
         ):
             await self._commit(
                 ctx, bot_seat.uncover_seat(state, pid), settle_labels.seat_returned_label(pid)
@@ -163,7 +164,6 @@ class SeatTakeover:
             for pid, since in sorted(self._gone_since.items(), key=lambda item: (item[1], item[0]))
             if now - since >= GRACE_SECONDS
             and pid not in connected
-            and pid not in kicked
             and bot_seat.is_human_seat(state.players.get(pid))
             and not bot_seat.covered(state.players.get(pid))
         ]
@@ -177,17 +177,18 @@ class SeatTakeover:
         return changed
 
     @staticmethod
-    def _kicked(ctx: AppContext, state: GameState) -> frozenset[str]:
-        """Seats whose token is gone (kick / severing) and which are not the host seat.
+    def _without_link(ctx: AppContext, state: GameState) -> frozenset[str]:
+        """Seats without a link (kick, severing, never given one), except the LAN host's own.
 
         Applies only when the registry holds any seat tokens at all (``in_game``); a
-        tokenless registry (unit harnesses) kicks nobody.
+        tokenless registry (unit harnesses) has nobody to remove.
         """
         if not ctx.seats.in_game:
             return frozenset()
         tokens = ctx.seats.existing_seat_tokens(sorted(state.players))
+        own = (ctx.seats.host_seat, ctx.seats.host_home)
         return frozenset(
-            pid for pid in state.players if not tokens.get(pid) and pid != ctx.seats.host_seat
+            pid for pid in state.players if not tokens.get(pid) and pid not in own
         )
 
     @staticmethod

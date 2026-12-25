@@ -30,6 +30,7 @@ PUBLIC_FIELDS: frozenset[str] = frozenset(
         "difficulty",
         "personality",
         "bot_autonomy",
+        "covered_from",
         "faction",
         "color",
         "home_position",
@@ -59,7 +60,9 @@ PUBLIC_FIELDS: frozenset[str] = frozenset(
         "leader_trade_goods",
         "breakthrough_unlocked",
         "breakthrough_exhausted",
+        "breakthrough_flipped",
         "breakthrough_tg",
+        "ground_ship_pool",
         "plots",
         "promissory_notes_in_play",
         "scored_secrets",
@@ -67,6 +70,18 @@ PUBLIC_FIELDS: frozenset[str] = frozenset(
         "relics",
         "exhausted_relics",
         "exhausted_legendaries",
+        # Cards, units and counters that lie open on the table (their comments in ``PlayerState``).
+        "actions_this_turn",
+        "captured_tokens",
+        "captured_units",
+        "frontier_cards",
+        "hero_ships",
+        "infantry_ii_on_card",
+        "ocean_cards",
+        "ocean_planets",
+        "placed_relics",
+        "relic_copies",
+        "skimmed_action_cards",
     }
 )
 
@@ -103,6 +118,13 @@ def assert_classification_complete() -> None:
     Wołane w teście spójności (i opcjonalnie przy starcie). Przy dodaniu nowego
     pola do ``PlayerState`` bez aktualizacji klasyfikacji funkcja zgłosi błąd.
     """
+    # ``visibility`` empties one private field; a second one would go out to everybody (T-0932).
+    if len(PRIVATE_FIELDS) != 1:
+        raise ValueError(
+            f"visibility redacts exactly one private field, not {sorted(PRIVATE_FIELDS)}: "
+            "teach visibility._redact_player the new one first."
+        )
+
     # (b) Podwójna klasyfikacja — przecięcie musi być puste.
     overlap = PUBLIC_FIELDS & PRIVATE_FIELDS
     if overlap:

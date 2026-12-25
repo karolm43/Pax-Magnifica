@@ -138,7 +138,8 @@ def get_web_data(
     """Dokument ``PlayerDataResponse`` dla frontendu ti4_web (viewer planszy).
 
     Opcjonalny query param ``viewing_player`` wyznacza perspektywę dokumentu (R6.6);
-    brak → aktywny gracz. Nieudane ustalenie viewera lub nieznany viewer →
+    without it a local game shows its only person's side, else the active player's.
+    Nieudane ustalenie viewera lub nieznany viewer →
     ``ValueError`` z warstwy ``core``/serializacji, mapowany na HTTP 422.
 
     Gra sieciowa (RULES.md 44.2/44.3): parametr jest ignorowany — perspektywa to miejsce z tokenu,

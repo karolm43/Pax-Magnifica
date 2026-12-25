@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from src.core import strategic_action
+from src.core import player_fields, strategic_action
 from src.core.game_state import (
     ControlType,
     ExplorationState,
@@ -22,12 +22,14 @@ from src.core.game_state import (
     PlayerState,
 )
 from src.core.hex_grid import HexGrid
+from src.core.player_fields import assert_classification_complete
 from src.core.registry import StaticDataRegistry
 from src.core.visibility import (
     HIDDEN_CARD,
     WHEN_FIRED_MARKER,
     fill_hidden,
     project_counts,
+    project_for_viewer,
     project_strict,
 )
 from src.engine.actions import EngineContext
@@ -80,6 +82,66 @@ def test_held_play_params_are_private_to_its_player() -> None:
     loaded_other = project_strict(loaded, "p3")
     assert loaded_other.held_play is not None
     assert loaded_other.held_play.params == {}
+
+
+def _waiting_sabotage(held_passed: list[str]) -> GameState:
+    """p1's card waits for p2's Sabotage, which waits for p5 (Instinct Training)."""
+    pids = ["p1", "p2", "p3", "p4", "p5"]
+    return GameState(
+        seating_order=pids,
+        players={pid: PlayerState(player_id=pid, faction="sol") for pid in pids},
+        held_play=HeldPlay(
+            player_id="p1",
+            card_id="plague",
+            opened_at=1000.0,
+            eligible=["p5"],
+            counter=HeldCounter(
+                player_id="p2",
+                card_id="sabo1",
+                held_eligible=["p2", "p3", "p4", "p5"],
+                held_passed=held_passed,
+            ),
+        ),
+    )
+
+
+@pytest.mark.parametrize("viewer", ["p1", "p2", "p3", "p4", "p5", None])
+def test_passes_behind_a_waiting_sabotage_are_private(viewer: str | None) -> None:
+    """RULES 54.11 (T-0932): p3 and p4 passed, p5 did not - only they know it themselves."""
+    seen = project_strict(_waiting_sabotage(["p3", "p4"]), viewer)
+    assert seen.held_play is not None and seen.held_play.counter is not None
+    assert seen.held_play.counter.held_passed == ([viewer] if viewer in ("p3", "p4") else [])
+    assert seen.held_play.counter.held_eligible == ["p2", "p3", "p4", "p5"]  # public
+    if viewer not in ("p3", "p4"):
+        nobody_passed = project_strict(_waiting_sabotage([]), viewer)
+        assert seen.model_dump_json() == nobody_passed.model_dump_json()
+
+
+def test_a_state_without_players_is_redacted_too() -> None:
+    state = _waiting_sabotage(["p3"])
+    assert state.held_play is not None
+    state.players = {}
+    state.held_play.passed = ["p4"]
+    state.held_play.params = {"planet": "jord"}
+    state.held_play.closes_after = 7.5
+    for seen in (project_strict(state, None), project_for_viewer(state, "p1")):
+        held = seen.held_play
+        assert held is not None and held.counter is not None
+        assert (held.passed, held.counter.held_passed) == ([], [])
+        assert (held.params, held.closes_after) == ({}, None)
+
+
+def test_every_player_field_is_public_or_private() -> None:
+    """The guard of ``player_fields``: a new field has to be sorted in before it ships."""
+    assert_classification_complete()
+
+
+def test_a_second_private_field_fails_the_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``visibility`` redacts one field: a second name in the list would only look private."""
+    monkeypatch.setattr(player_fields, "PRIVATE_FIELDS", frozenset({"private", "plots"}))
+    monkeypatch.setattr(player_fields, "PUBLIC_FIELDS", player_fields.PUBLIC_FIELDS - {"plots"})
+    with pytest.raises(ValueError, match="exactly one private field"):
+        assert_classification_complete()
 
 
 def test_when_fired_marker_matches_strategic_action() -> None:

@@ -26,7 +26,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from src.api.accounts import SESSION_COOKIE, AccountStore
+from src.api.accounts import SESSION_COOKIE, SESSION_TTL_SECONDS, AccountStore
 from src.api.actor import ACTOR_HEADER, get_actor, require_host, require_moderator
 from src.api.app import create_app
 from src.api.connection_manager import ConnectionManager
@@ -41,8 +41,9 @@ from src.api.routers import tables as tables_routes
 from src.api.routers.tables import HUB_CHAT_LIMIT, MAX_OPEN_TABLES_PER_ACCOUNT
 from src.api.seats import SEAT_TOKEN_HEADER, Identity, SeatRegistry
 from src.api.tables import TABLE_CLOSE_CODE, TableRegistry
+from src.core import bot_seat
 from src.core.event_store import EventStore
-from src.core.game_state import GameState, Phase, PlayerState
+from src.core.game_state import ControlType, GameState, Phase, PlayerState
 from src.core.visibility import project_strict
 from tests.setup_helpers import Clock, dependency_calls, enter_client
 
@@ -395,6 +396,13 @@ def _ws_token_dead(app: FastAPI, table_id: str, token: str) -> int:
     return res.status_code
 
 
+def _seat_with(client: TestClient, table_id: str, token: str) -> str | None:
+    """The seat this link opens in a browser with this login."""
+    res = client.get("/network/me", headers={**_table_headers(table_id), SEAT_TOKEN_HEADER: token})
+    seat: str | None = res.json().get("player_id")
+    return seat
+
+
 def test_rotate_then_block_ends_both_links(tmp_path: Path) -> None:
     """T-0895: the rotated link follows the account: it comes back by login, a block ends it."""
     app = _app(tmp_path)
@@ -408,7 +416,7 @@ def test_rotate_then_block_ends_both_links(tmp_path: Path) -> None:
     seats.mark_game_started()
     old, new = guest["token"], seats.rotate("p2")
 
-    assert [_ws_token_dead(app, table_id, token) for token in (old, new)] == [401, 200]
+    assert [_seat_with(bob, table_id, token) for token in (old, new)] == [None, "p2"]
     back = _join(bob, table_id).json()
     assert (back["token"], back["player_id"]) == (new, "p2")
     assert admin.post(f"/admin/accounts/{bob_id}/block", json={}).status_code == 200
@@ -457,11 +465,12 @@ def test_links_rotated_by_the_old_code_end_with_a_block(
         return _ws_token_dead(second, table_id, token)
 
     if blocked == "during the game":
-        assert (status(old), status(new)) == (401, 200)
-        members = second.state.tables.get(table_id).seats.members()
-        assert {m.account_id: m.token for m in members}[account_id] == new
         browser = enter_client(second)
         _login(second, browser, "Alice" if who == "host" else "Bob")
+        assert _seat_with(browser, table_id, old) is None
+        assert _seat_with(browser, table_id, new) == player_id
+        members = second.state.tables.get(table_id).seats.members()
+        assert {m.account_id: m.token for m in members}[account_id] == new
         back = _join(browser, table_id).json()
         assert (back["token"], back["player_id"]) == (new, player_id)
         reloaded = enter_client(second)
@@ -469,7 +478,10 @@ def test_links_rotated_by_the_old_code_end_with_a_block(
         block = reloaded.post(f"/admin/accounts/{account_id}/block", json={})
         assert block.status_code == 200, block.text
     assert (status(old), status(new)) == (401, 401)
-    assert (status(other), status(waiting)) == (200, 200)  # the others go on
+    others = enter_client(second)
+    _login(second, others, "Bob" if who == "host" else "Alice")
+    assert _seat_with(others, table_id, other) in {"p1", "p2"} - {player_id}  # the others go on
+    assert status(waiting) == 200  # no seat: the link of a waiting member needs no login
 
 
 def test_block_removes_a_spectator_of_a_running_game(tmp_path: Path) -> None:
@@ -3181,7 +3193,6 @@ def test_sever_on_a_store_closed_table_skips_the_kick_but_clears_host_and_socket
                 app.state.hub,
                 table_id,
                 ids["Bob"],
-                {table_id},
             )
             return (
                 [m.name for m in ctx.seats.members()],
@@ -3304,12 +3315,65 @@ def test_seat_of_one_account_does_not_work_with_the_login_of_another(
             assert "p1" not in ctx.manager.player_ids()
     assert ctx.service.current_seq() == seq
 
-    # Alice in her own browser, and her link in a browser without any login (as before).
-    for client in (alice, enter_client(app)):
-        assert client.get("/network/me", headers=seat).json()["player_id"] == "p1"
-        assert "zz_alice_card" in client.get("/state", headers=seat).text
-        with client.websocket_connect(url) as socket:
-            assert "zz_alice_card" in str(socket.receive_json())
+    # Alice in their own browser.
+    assert alice.get("/network/me", headers=seat).json()["player_id"] == "p1"
+    assert "zz_alice_card" in alice.get("/state", headers=seat).text
+    with alice.websocket_connect(url) as socket:
+        assert "zz_alice_card" in str(socket.receive_json())
+    # The link alone, in a browser without any login (T-0932).
+    nobody = enter_client(app)
+    for res in (nobody.get("/state", headers=seat), nobody.post("/turn/pass", headers=seat)):
+        assert res.status_code == 401, res.text
+    with pytest.raises(WebSocketDisconnect) as refused, nobody.websocket_connect(url) as socket:
+        socket.receive_json()
+    assert refused.value.code == 4401
+
+
+def test_player_with_an_expired_login_gets_the_seat_back_by_logging_in(tmp_path: Path) -> None:
+    """What the browser does (``PublicModeGuard``, ``LobbyPage``): the refusal sends it to
+    /login, and joining the table again gives the same seat."""
+    clock = Clock()
+    app = _app(tmp_path, clock=clock)
+    table_id, players, ctx = _foreign_game(app, _admin(app))
+    carol, guest = players["carol"]
+    before = (ctx.service.current_seq(), ctx.seats.to_json())
+    assert carol.get("/network/me", headers=guest).json()["player_id"] == "p2"
+    clock.advance(SESSION_TTL_SECONDS + 1)
+    for path in ("/network/me", "/state", "/api/public/game/g/web-data"):
+        assert carol.get(path, headers=guest).status_code == 401, path
+    # Without the table the page learns that nobody is logged in here.
+    me = carol.get("/network/me").json()
+    assert (me["public"], me["authenticated"], me["account"]) == (True, False, False)
+    _login(app, carol, "Carol")
+    back = _join(carol, table_id).json()
+    assert (back["token"], back["player_id"]) == (guest[SEAT_TOKEN_HEADER], "p2")
+    view = carol.get("/state", headers=guest).json()["state"]
+    assert view == project_strict(ctx.service.current_state(), "p2").model_dump(mode="json")
+    assert (ctx.service.current_seq(), ctx.seats.to_json()) == before  # nothing was lost
+
+
+def test_a_waiting_link_without_its_login_gets_no_seat_at_the_start(tmp_path: Path) -> None:
+    """The socket was opened with Carol's link alone, before the game gave her a seat."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    bob, _bob_id = _account(app, admin, "Bob")
+    carol, _carol_id = _account(app, admin, "Carol")
+    table_id = _create(bob, "Bob's table")["table_id"]
+    host = _seat(table_id, _join(bob, table_id))
+    assert bob.put("/lobby/draft", json=_draft(), headers=host).status_code == 200
+    link = _join(carol, table_id).json()["token"]
+    ctx = app.state.tables.get(table_id)
+    url = f"/ws?table={table_id}&token={link}"
+    with enter_client(app).websocket_connect(url) as stranger, carol.websocket_connect(url):
+        stranger.receive_json()
+        assert bob.post("/game/new", json=NEW_GAME, headers=host).status_code == 200
+        assert bob.post("/lobby/seat", headers=host).status_code == 200
+        assert ctx.manager.player_ids() == {"p2"}  # Carol, logged in, sits there
+        assert len(ctx.manager._connections) == 1
+        with pytest.raises(WebSocketDisconnect) as closed:
+            while True:
+                stranger.receive_json()
+        assert closed.value.code == 4401
 
 
 def test_seat_without_an_account_works_with_any_login(tmp_path: Path) -> None:
@@ -3917,3 +3981,557 @@ def test_admin_who_hands_the_table_over_loses_the_full_view(tmp_path: Path) -> N
     assert admin.get("/state", headers=headers).json()["state"] == strict
     with admin.websocket_connect(f"/ws?table={table_id}") as ws:  # the browser reconnects
         assert ws.receive_json()["state"] == strict
+
+
+# --- A host or a player who is gone from a running game (T-0932) ----------------------------
+
+
+def _remove(
+    app: FastAPI,
+    admin: TestClient,
+    host: tuple[TestClient, dict[str, str]],
+    table_id: str,
+    nick: str,
+    how: str,
+) -> None:
+    """``nick`` is removed by the host (the host by themselves), or the account is blocked."""
+    member_id, _player = _members(app, table_id)[nick]
+    if how == "removed":
+        client, headers = host
+        res = client.post(f"/lobby/kick/{member_id}", headers=headers)
+    else:
+        account = _store(app).get_by_nick(nick)
+        assert account is not None
+        res = admin.post(f"/admin/accounts/{account.id}/block", json={})
+    assert res.status_code == 200, res.text
+
+
+def _host_facts(app: FastAPI, table_id: str) -> tuple[Any, ...]:
+    """Who hosts, in every place that remembers it, and which seat gives host rights."""
+    seats = app.state.tables.get(table_id).seats
+    meta = _store(app).get_table(table_id)
+    assert meta is not None
+    return (
+        app.state.tables.table_host(table_id),
+        meta.host_account_id,
+        seats.host_account_id,
+        seats.host_seat,
+        seats.host_home,
+    )
+
+
+@pytest.mark.parametrize("how", ["removed", "blocked"])
+def test_next_person_hosts_when_the_host_of_a_running_game_is_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, players, ctx = _foreign_game(app, admin)
+    (bob, host), (carol, guest) = players["bob"], players["carol"]
+    dave, _dave_id = _account(app, admin, "Dave")
+    carol_account = _store(app).get_by_nick("Carol")
+    assert carol_account is not None
+
+    # Whoever asks between "the seat is gone" and "the next one hosts" must not be a host.
+    hosts_at_the_kick: list[int | None] = []
+    kick = ctx.seats.kick
+
+    def spy(member_id: str) -> None:
+        meta = _store(app).get_table(table_id)
+        assert meta is not None
+        hosts_at_the_kick.extend([app.state.tables.table_host(table_id), meta.host_account_id])
+        kick(member_id)
+
+    monkeypatch.setattr(ctx.seats, "kick", spy)
+    url = f"/ws?table={table_id}"
+    with (
+        bob.websocket_connect(f"{url}&token={host[SEAT_TOKEN_HEADER]}") as seated,
+        bob.websocket_connect(url) as login_only,
+    ):
+        seated.receive_json()
+        everything = ctx.service.current_state().model_dump(mode="json")
+        assert login_only.receive_json()["state"] == everything
+        _remove(app, admin, (bob, host), table_id, "Bob", how)
+        for socket in (seated, login_only):
+            with pytest.raises(WebSocketDisconnect) as closed:
+                while True:
+                    assert "state" not in socket.receive_json()
+            assert closed.value.code == 4401
+    assert hosts_at_the_kick == [None, None]
+
+    # Carol hosts from her own seat and sees only the cards of that seat.
+    new_host = (carol_account.id, carol_account.id, carol_account.id, "p2", "p2")
+    assert _host_facts(app, table_id) == new_host
+    me = carol.get("/network/me", headers=guest).json()
+    assert (me["player_id"], me["host"]) == ("p2", True)
+    full = ctx.service.current_state()
+    own = project_strict(full, "p2").model_dump(mode="json")
+    assert carol.get("/state", headers=guest).json()["state"] == own
+
+    # The old link is dead and the login is an ordinary one: an observer, on every route.
+    assert _ws_token_dead(app, table_id, host[SEAT_TOKEN_HEADER]) == 401
+    plain = _table_headers(table_id)
+    if how == "blocked":
+        assert bob.get("/state", headers=host).status_code == 401
+    else:
+        strict = project_strict(full, None).model_dump(mode="json")
+        for headers in (host, plain):
+            assert bob.get("/state", headers=headers).json()["state"] == strict
+            for path in (
+                "/api/public/game/g/web-data?viewing_player=p1",
+                "/api/game/g/hand?player=p1",
+                "/chat?player=p1",
+            ):
+                mine, theirs = bob.get(path, headers=headers), dave.get(path, headers=plain)
+                assert (mine.status_code, mine.json()) == (200, theirs.json()), path
+        with bob.websocket_connect(url) as socket:
+            assert socket.receive_json()["state"] == strict
+        checked = 0
+        for route in _flatten_routes(list(app.routes)):
+            if not set(dependency_calls(route.dependant)) & {require_host, get_actor}:
+                continue
+            for method in route.methods or set():
+                path = re.sub(r"\{[^}]+\}", "x", route.path)
+                body: dict[str, Any] | None = None if method == "GET" else {}
+                res = bob.request(method, path, headers=host, json=body)
+                assert res.status_code == 403, (method, route.path, res.text)
+                checked += 1
+        assert checked >= 140
+        # Bob created the table, but it is not theirs any more.
+        invited = bob.post(f"/tables/{table_id}/invite", json={"nick": "Dave"})
+        assert invited.status_code == 403
+
+    # The old host's seat gives nobody host rights, whoever gets its new link.
+    rotated = carol.post("/network/seats/p1/rotate", headers=guest).json()["seats"]
+    link = next(seat["token"] for seat in rotated if seat["player_id"] == "p1")
+    me = enter_client(app).get("/network/me", headers={**plain, SEAT_TOKEN_HEADER: link}).json()
+    assert (me["player_id"], me["host"]) == ("p1", False)
+
+    assert _host_facts(_app(tmp_path), table_id) == new_host  # after a restart
+
+
+@pytest.mark.parametrize("how", ["removed", "blocked"])
+def test_without_a_seated_successor_nobody_hosts(tmp_path: Path, how: str) -> None:
+    """A member who waits without a seat would see every card as the host."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, players, ctx = _foreign_game(app, admin)
+    _dave, dave_id = _account(app, admin, "Dave")
+    ctx.seats.join("Dave", account_id=dave_id)
+    _remove(app, admin, players["bob"], table_id, "Carol", "removed")
+    _remove(app, admin, players["bob"], table_id, "Bob", how)
+    assert _host_facts(app, table_id) == (None, None, None, None, None)
+    assert _host_facts(_app(tmp_path), table_id) == (None, None, None, None, None)
+
+
+def test_removing_oneself_does_not_free_a_table_slot(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    bob, _bob_id = _account(app, admin, "Bob")
+    for number in range(MAX_OPEN_TABLES_PER_ACCOUNT):
+        table_id = _create(bob, f"Table {number}")["table_id"]
+        host = _seat(table_id, _join(bob, table_id))
+        _remove(app, admin, (bob, host), table_id, "Bob", "removed")
+        assert app.state.tables.table_host(table_id) is None
+    assert bob.post("/tables", json={"name": "One more"}).status_code == 422
+
+
+def test_an_older_save_gives_a_former_host_no_rights(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, players, ctx = _foreign_game(app, admin)
+    (bob, host), (carol, guest) = players["bob"], players["carol"]
+    older = ctx.seats.to_json()  # Bob hosts from p1
+    _remove(app, admin, (bob, host), table_id, "Bob", "removed")
+    ctx.seats.load(older)  # what "Load game" does with the seat file
+    assert _seat_with(bob, table_id, host[SEAT_TOKEN_HEADER]) is None
+    assert ctx.seats.existing_seat_tokens(["p1"]) == {"p1": ""}  # R65 65.10: not theirs again
+    me = carol.get("/network/me", headers=guest).json()
+    assert (me["player_id"], me["host"]) == ("p2", True)
+    # After a restart the loaded file itself says so.
+    seats = SeatRegistry(network=True, now=lambda: 0.0, saved=ctx.seats.to_json())
+    seats.load(older)
+    assert seats.resolve(host[SEAT_TOKEN_HEADER]) is None
+
+
+def test_dead_links_survive_a_save_that_knows_none() -> None:
+    """Carol is removed; a save without her is loaded, the server restarts, then one with her."""
+    seats = SeatRegistry(network=True, now=lambda: 0.0)
+    without = seats.to_json()
+    files = [without]  # the file that "Load game" opens is the one a restart reads
+    seats = SeatRegistry(network=True, now=lambda: 0.0, persist=files.append)
+    carol = seats.join("Carol")
+    seats.bind({"p2": carol.member_id})
+    oldest = seats.to_json()
+    seats.remove(carol.member_id)
+    files[:] = [without]
+    seats.load(without)
+    again = SeatRegistry(network=True, now=lambda: 0.0, saved=files[-1])
+    again.load(oldest)
+    assert again.resolve(carol.token) is None
+
+
+def test_an_older_save_still_says_whom_to_send_a_link(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, players, ctx = _foreign_game(app, admin)
+    old = ctx.seats.seat_tokens(["p1", "p2", "p3"])["p3"]  # p3: a link without an account
+    older = ctx.seats.to_json()
+    _remove(app, admin, players["bob"], table_id, "Bob", "removed")
+    ctx.seats.load(older)
+    assert ctx.seats.existing_seat_tokens(["p3"])["p3"] not in ("", old)
+    assert ctx.seats.renewed_links == {"p3"}  # not Carol's, she has an account
+
+
+def test_an_older_save_revives_no_removed_spectator(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, players, ctx = _foreign_game(app, admin)
+    dave, _dave_id = _account(app, admin, "Dave")
+    joined = _join(dave, table_id).json()
+    link, older = joined["token"], ctx.seats.to_json()
+    bob, host = players["bob"]
+    assert bob.post(f"/lobby/kick/{joined['member_id']}", headers=host).status_code == 200
+    ctx.seats.load(older)
+    assert (ctx.seats.resolve(link), ctx.seats.spectators()) == (None, [])
+
+
+def test_an_older_save_without_its_hosts_member_seats_no_host(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    table_id, _players, ctx = _foreign_game(app, _admin(app))
+    older = json.loads(ctx.seats.to_json())
+    older["members"] = [m for m in older["members"] if m["name"] != "Bob"]
+    ctx.seats.load(json.dumps(older))
+    assert (ctx.seats.host_seat, ctx.seats.host_home) == (None, None)
+    link = ctx.seats.seat_tokens(["p1", "p2"])["p1"]
+    me = enter_client(app).get(
+        "/network/me", headers={**_table_headers(table_id), SEAT_TOKEN_HEADER: link}
+    )
+    assert (me.json()["player_id"], me.json()["host"]) == ("p1", False)
+
+
+def test_creator_deletes_a_running_table_only_when_nobody_hosts_it(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, players, _ctx = _foreign_game(app, admin)
+    bob, _host = players["bob"]
+    assert bob.delete(f"/tables/{table_id}").status_code == 403  # Bob hosts, the game runs
+    _remove(app, admin, players["bob"], table_id, "Bob", "removed")
+    assert bob.delete(f"/tables/{table_id}").status_code == 403  # Carol hosts
+    _remove(app, admin, players["carol"], table_id, "Carol", "removed")
+    assert players["carol"][0].delete(f"/tables/{table_id}").status_code == 403
+    assert bob.delete(f"/tables/{table_id}").status_code == 200
+    assert app.state.tables.entry(table_id) is None
+
+
+@pytest.mark.parametrize("successor", [True, False])
+@pytest.mark.parametrize("how", ["removed", "blocked"])
+def test_hand_over_renews_the_links_without_an_account(
+    tmp_path: Path, how: str, successor: bool
+) -> None:
+    """User decision 2026-12-25 (R44 44.5b): the host who is gone has seen the old links."""
+    clock = Clock()
+    app = _app(tmp_path, clock=clock)
+    admin = _admin(app)
+    table_id, players, ctx = _foreign_game(app, admin)
+    (bob, host), (carol, guest) = players["bob"], players["carol"]
+    if not successor:  # Carol's seat becomes an open one: nobody with an account is left
+        _remove(app, admin, (bob, host), table_id, "Carol", "removed")
+    # p3 plays by the link alone, p4 is a bot whose link the host has seen as well.
+    state = ctx.service.current_state().model_copy(deep=True)
+    for pid, control in (("p3", ControlType.HUMAN), ("p4", ControlType.BOT)):
+        state.players[pid] = PlayerState(player_id=pid, faction="hacan", control_type=control)
+        state.seating_order.append(pid)
+    ctx.service.replace_state(state, label="test:open-seats")
+    seen = bob.post("/network/seats", headers=host).json()["seats"]
+    assert not any(seat["link_renewed"] for seat in seen)
+    old = {seat["player_id"]: seat["token"] for seat in seen}
+    friend, plain = enter_client(app), _table_headers(table_id)
+    url = f"/ws?table={table_id}&token="
+
+    with friend.websocket_connect(url + old["p3"]) as open_seat:
+        open_seat.receive_json()
+        with carol.websocket_connect(url + old["p2"]) as account_seat:
+            account_seat.receive_json()
+            _remove(app, admin, (bob, host), table_id, "Bob", how)
+            # First, or a socket that stays open would make the loop below wait forever.
+            assert ctx.manager.player_ids() == ({"p2"} if successor else set())
+            with pytest.raises(WebSocketDisconnect) as closed:
+                while True:
+                    assert "state" not in open_seat.receive_json()
+            assert closed.value.code == 4401
+
+    # The old links are dead in every browser, also after a restart and in an older save.
+    for pid in ("p3", "p4"):
+        assert _ws_token_dead(app, table_id, old[pid]) == 401
+        with pytest.raises(WebSocketDisconnect), friend.websocket_connect(url + old[pid]) as ws:
+            ws.receive_json()
+        assert _ws_token_dead(_app(tmp_path), table_id, old[pid]) == 401
+    links = ctx.seats.existing_seat_tokens(["p2", "p3", "p4"])
+    assert len({*links.values(), *old.values()} - {""}) == (6 if successor else 7)
+    if not successor:
+        assert links["p2"] != old["p2"]
+        return
+    # Carol has an account and needs nothing; the new host reads which links to send again.
+    assert (links["p2"], _seat_with(carol, table_id, links["p2"])) == (old["p2"], "p2")
+    seats = carol.get("/network/seats", headers=guest).json()["seats"]
+    assert [s["player_id"] for s in seats if s["link_renewed"]] == ["p3"]  # not the bot
+
+    def settle() -> bool:
+        res = carol.post("/god-mode/patch", json={"rng_seed": 7}, headers=guest)
+        assert res.status_code == 200, res.text
+        return bot_seat.covered(ctx.service.current_state().players["p3"])
+
+    with carol.websocket_connect(url + links["p2"]):
+        assert settle() is False
+        clock.advance(120)
+        assert settle() is True  # out until the new link arrives
+        with friend.websocket_connect(url + links["p3"]) as back:
+            back.receive_json()
+            assert settle() is False
+            seats = carol.get("/network/seats", headers=guest).json()["seats"]
+            assert not any(seat["link_renewed"] for seat in seats)
+    assert friend.get("/network/me", headers={**plain, SEAT_TOKEN_HEADER: links["p3"]}).json()[
+        "player_id"
+    ] == "p3"
+
+
+def test_leaving_before_the_start_renews_no_link(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    bob, _bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Waiting")["table_id"]
+    _join(alice, table_id)
+    seats = app.state.tables.get(table_id).seats
+    friend, kept = seats.join("Friend").token, _join(bob, table_id).json()["token"]
+    assert alice.post(f"/tables/{table_id}/leave", json={}).status_code == 200
+    assert [m.token for m in seats.members()] == [friend, kept]
+
+
+# --- Removals beside other requests (T-0932 attempt 2): pauses by events, no sleeps ----------
+
+
+class _WatchedLock(asyncio.Lock):
+    """The game lock that says when somebody has to wait for it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.queued = asyncio.Event()
+
+    async def acquire(self) -> Literal[True]:
+        if self.locked():
+            self.queued.set()
+        return await super().acquire()
+
+
+def _cookie(client: TestClient) -> str:
+    return f"{SESSION_COOKIE}={client.cookies.get(SESSION_COOKIE)}"
+
+
+def _member_id(ctx: Any, name: str) -> str:
+    return next(str(m.member_id) for m in ctx.seats.members() if m.name == name)
+
+
+@pytest.mark.parametrize("who", ["host", "guest"])
+def test_a_request_that_waited_for_the_lock_has_no_old_rights(tmp_path: Path, who: str) -> None:
+    app = _app(tmp_path)
+    table_id, players, ctx = _foreign_game(app, _admin(app))
+    client, headers = players["bob" if who == "host" else "carol"]
+    body: dict[str, Any]
+    if who == "host":
+        path, body = "/god-mode/patch", {"round_number": 9}
+    else:
+        path, body = "/chat/send", {"player_id": "p2", "text": "zz_too_late"}
+
+    async def scenario() -> httpx.Response:
+        lock = ctx.game_lock = _WatchedLock()
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as sender:
+            async with asyncio.timeout(10):
+                async with lock:
+                    late = asyncio.create_task(
+                        sender.post(path, json=body, headers={**headers, "Cookie": _cookie(client)})
+                    )
+                    await lock.queued.wait()
+                    if who == "host":
+                        await tables_routes.remove_host(
+                            app, table_id, ctx, _member_id(ctx, "Bob")
+                        )
+                    else:
+                        ctx.seats.remove(_member_id(ctx, "Carol"))
+                return await late
+
+    refused = asyncio.run(scenario())
+    assert refused.status_code == 403, refused.text
+    assert ctx.service.current_state().round_number != 9
+    assert "zz_too_late" not in str(ctx.service.get_meta("chat"))
+
+
+def test_a_join_that_waited_for_the_lock_seats_no_blocked_account(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, _players, ctx = _foreign_game(app, admin)
+    dave, dave_id = _account(app, admin, "Dave")
+
+    async def scenario() -> httpx.Response:
+        lock = ctx.game_lock = _WatchedLock()
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as sender:
+            async with asyncio.timeout(10):
+                async with lock:
+                    url, headers = f"/tables/{table_id}/join", {"Cookie": _cookie(dave)}
+                    late = asyncio.create_task(sender.post(url, json={}, headers=headers))
+                    await lock.queued.wait()
+                    _store(app).block_account(dave_id)
+                return await late
+
+    assert asyncio.run(scenario()).status_code == 401
+    assert ctx.seats.spectators() == []
+
+
+@pytest.mark.parametrize("who", ["host by login", "host by link", "guest", "somebody else"])
+def test_a_socket_that_connects_during_a_removal(tmp_path: Path, who: str) -> None:
+    """The removal is over between the first look at the socket and its registration."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, players, ctx = _foreign_game(app, admin)
+    dave, _dave_id = _account(app, admin, "Dave")
+    gone = "Carol" if who == "guest" else "Bob"
+    client, headers = {"guest": players["carol"], "somebody else": (dave, {})}.get(
+        who, players["bob"]
+    )
+    query = f"table={table_id}"
+    if who in ("guest", "host by link"):
+        query += f"&token={headers[SEAT_TOKEN_HEADER]}"
+
+    async def scenario() -> list[dict[str, Any]]:
+        accepting, removed, answered = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        sent: list[dict[str, Any]] = []
+        first = True
+
+        async def receive() -> dict[str, Any]:
+            nonlocal first
+            if first:
+                first = False
+                return {"type": "websocket.connect"}
+            await answered.wait()
+            return {"type": "websocket.disconnect", "code": 1000}
+
+        async def send(message: Any) -> None:
+            if message["type"] == "websocket.accept":
+                accepting.set()
+                await removed.wait()
+                return
+            sent.append(dict(message))
+            answered.set()
+
+        scope = {
+            "type": "websocket",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "scheme": "ws",
+            "path": "/ws",
+            "raw_path": b"/ws",
+            "query_string": query.encode(),
+            "root_path": "",
+            "headers": [(b"host", b"test"), (b"cookie", _cookie(client).encode())],
+            "client": ("10.147.17.5", 1234),
+            "server": ("test", 80),
+            "subprotocols": [],
+        }
+        ctx.game_lock = asyncio.Lock()
+        async with asyncio.timeout(10):
+            connecting = asyncio.create_task(app(scope, receive, cast(Any, send)))
+            await accepting.wait()
+            async with ctx.game_lock:
+                if gone == "Bob":
+                    await tables_routes.remove_host(app, table_id, ctx, _member_id(ctx, "Bob"))
+                else:
+                    ctx.seats.remove(_member_id(ctx, "Carol"))
+            await ctx.manager.revalidate_if_stale()
+            removed.set()
+            await connecting
+        return sent
+
+    # Logged in, but without a seat: an observer, whoever they were a moment ago.
+    (first, *_rest) = asyncio.run(scenario())
+    assert first["type"] == "websocket.send", first
+    strict = project_strict(ctx.service.current_state(), None).model_dump(mode="json")
+    assert json.loads(first["text"])["state"] == strict
+
+
+@pytest.mark.parametrize("how", ["block", "delete"])
+def test_two_removals_at_once_leave_no_removed_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    """Bob is blocked and Carol follows; Carol's account ends between the look at it and the
+    hand-over to it, and Carol's own removal waits for the lock meanwhile."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    table_id, _players, ctx = _foreign_game(app, admin)
+    store = _store(app)
+    ids = {nick: account.id for nick in ("Bob", "Carol") if (account := store.get_by_nick(nick))}
+    looked, go_on = threading.Event(), threading.Event()
+    get_account = store.get_account
+
+    def slow_look(account_id: int) -> Any:
+        found = get_account(account_id)
+        if account_id == ids["Carol"] and not looked.is_set():
+            looked.set()
+            assert go_on.wait(10)
+        return found
+
+    monkeypatch.setattr(store, "get_account", slow_look)
+
+    async def scenario() -> list[int]:
+        lock = ctx.game_lock = _WatchedLock()
+        headers = {"Cookie": _cookie(admin)}
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test", headers=headers
+        ) as sender:
+            async with asyncio.timeout(15):
+                bob = asyncio.create_task(
+                    sender.post(f"/admin/accounts/{ids['Bob']}/block", json={})
+                )
+                await asyncio.to_thread(looked.wait, 10)
+                url = f"/admin/accounts/{ids['Carol']}"
+                carol = asyncio.create_task(
+                    sender.post(f"{url}/block", json={}) if how == "block" else sender.delete(url)
+                )
+                await lock.queued.wait()
+                go_on.set()
+                return [(await bob).status_code, (await carol).status_code]
+
+    assert asyncio.run(scenario()) == [200, 200]
+    assert _host_facts(app, table_id) == (None, None, None, None, None)
+    assert ctx.seats.members() == []
+
+
+def test_a_bot_plays_on_for_a_blocked_guest(tmp_path: Path) -> None:
+    """RULES 65.10: after the grace a bot covers the seat, and Activity says so. A removed
+    guest: ``test_seat_takeover.py``."""
+    clock = Clock()
+    app = _app(tmp_path, clock=clock)
+    admin = _admin(app)
+    table_id, players, ctx = _foreign_game(app, admin)
+    (bob, host), (_carol, guest) = players["bob"], players["carol"]
+
+    def settle() -> bool:
+        res = bob.post("/god-mode/patch", json={"rng_seed": 7}, headers=host)
+        assert res.status_code == 200, res.text
+        return bot_seat.covered(ctx.service.current_state().players["p2"])
+
+    with bob.websocket_connect(f"/ws?table={table_id}&token={host[SEAT_TOKEN_HEADER]}"):
+        _remove(app, admin, (bob, host), table_id, "Carol", "blocked")
+        assert settle() is False
+        clock.advance(119)
+        assert settle() is False
+        clock.advance(1)
+        assert settle() is True
+        feed = bob.get("/history/activity", headers=host).json()["entries"]
+        assert "seat_covered_by_bot" in [e["activity"]["action"] for e in feed if e["activity"]]
+        assert _ws_token_dead(app, table_id, guest[SEAT_TOKEN_HEADER]) == 401
+        assert settle() is True

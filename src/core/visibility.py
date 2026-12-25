@@ -47,8 +47,8 @@ _PRIVATE_LIST_FIELDS: tuple[str, ...] = tuple(
 )
 
 # Nazwa pola prywatnego w ``PlayerState`` (jedno źródło klasyfikacji, R2.4).
-# Oczekujemy dokładnie jednego pola prywatnego: podmodelu ``private``.
-_PRIVATE_FIELD: str = next(iter(PRIVATE_FIELDS))
+# Oczekujemy dokładnie jednego pola prywatnego: podmodelu ``private`` (a second name fails here).
+(_PRIVATE_FIELD,) = PRIVATE_FIELDS
 
 
 class VisibilityError(ValueError):
@@ -110,11 +110,7 @@ def project_for_viewer(state: GameState, viewing_player_id: str) -> GameState:
     """
     # 1. Pusty stan (brak graczy) → kopia pustego stanu, bez błędu (R4.7).
     if not state.players:
-        projected = state.clone()
-        _clear_queue_bookkeeping(projected)
-        projected.queued_plays = []
-        redact_private_deals(projected, None)
-        return projected
+        return project_all_redacted(state)
 
     # 2. Viewer nieobecny → błąd, bez mutacji wejścia (R4.5). Jeszcze nie
     #    klonowaliśmy mutująco, więc ``state`` pozostaje nietknięty.
@@ -159,12 +155,6 @@ def project_all_redacted(state: GameState) -> GameState:
     Czysta funkcja (R4.6): wejście nie jest mutowane (redakcja na ``clone()``).
     Pusty stan → kopia pustego stanu (R4.7).
     """
-    if not state.players:
-        projected = state.clone()
-        _clear_queue_bookkeeping(projected)
-        projected.queued_plays = []
-        redact_private_deals(projected, None)
-        return projected
     projected = state.clone()
     for player in projected.players.values():
         _redact_player(player)
@@ -256,8 +246,12 @@ def redact_reaction_windows(state: GameState, viewer_id: str | None) -> None:
         held = state.held_play
         if held.player_id != viewer_id:
             held.params = {}
-        if held.counter is not None and held.counter.player_id != viewer_id:
-            held.counter.params = {}
+        if held.counter is not None:
+            if held.counter.player_id != viewer_id:
+                held.counter.params = {}
+            # T-0932: the passes of the window that waits behind this Sabotage, private like
+            # ``passed``. The other fields are public: who was asked, and the event answered.
+            held.counter.held_passed = [p for p in held.counter.held_passed if p == viewer_id]
         held.queued_pause_key = None
     # Queued strategy card secondaries (RULES.md 30.13): THAT someone queued is public (the UI
     # shows who is ready), WHAT they queued stays private until it resolves.
