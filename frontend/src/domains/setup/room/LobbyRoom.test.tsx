@@ -610,6 +610,27 @@ describe("LobbyRoom", () => {
     expect(useSetupStore.getState().slots[0].color).toBe("blu");
   });
 
+  it("an open colour popover closes when the seat changes hands (T-0924)", async () => {
+    useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
+    seedRole();
+    renderRoom();
+    const user = userEvent.setup();
+
+    const swatch = screen.getByRole("button", { name: /Colour for seat 1:/ });
+    await user.click(swatch);
+    expect(swatch).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("Unit preview")).toBeTruthy();
+
+    // Another client's answer: the seat now belongs to someone else.
+    act(() => {
+      useLobbyRole.setState({ owners: ["m9", "m1"], ownerNames: ["Nowa", "Anna"] });
+    });
+    const next = screen.getByRole("button", { name: /Colour for seat 1:/ });
+    expect(next).not.toBe(swatch); // the row was remounted for the new owner
+    expect(next).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByLabelText("Unit preview")).toBeNull();
+  });
+
   it("the seat popover moves the seat on the board", async () => {
     useSetupStore.setState({ slots: [makeSlot(0), makeSlot(1)], playerCount: 2 });
     seedRole();

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -78,18 +79,24 @@ function Nothing() {
   return null;
 }
 
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+});
+
 /** The column with one required decision, next to the game's own windows. */
 function ColumnBesideGame() {
   return (
-    <MemoryRouter>
-      <DecisionColumn
-        required={<DecisionFrame ariaLabel="Decision: A" title="A" onUse={() => {}} />}
-        optional={<Nothing />}
-        onMinimize={() => {}}
-      />
-      <StrategyCardTable />
-      <GameSetupOverlay />
-    </MemoryRouter>
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <DecisionColumn
+          required={<DecisionFrame ariaLabel="Decision: A" title="A" onUse={() => {}} />}
+          optional={<Nothing />}
+          onMinimize={() => {}}
+        />
+        <StrategyCardTable />
+        <GameSetupOverlay />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 

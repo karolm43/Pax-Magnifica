@@ -15,8 +15,9 @@
 // The window cannot be dismissed: setup must finish before the strategy phase starts.
 // "Skip setup (random)" is a host shortcut only with the "Skip buttons" testing setting.
 
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { useFaction } from "@/api/useNewGame";
 import { FullscreenWindow, buttonClass } from "@/ds";
 import { useLocation, useParams } from "react-router-dom";
 import { DEFAULT_GAME_ID } from "@/config";
@@ -28,12 +29,13 @@ import { getSecretObjectiveData } from "@/entities/lookup/secretObjectives";
 import { SecretObjectiveCard } from "@/domains/cards/components/SecretObjectiveCard";
 import { ObjectiveReveal } from "@/domains/cards/components/ObjectiveDetailsCard/ObjectiveDetailsCard";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
-import type { GameSetup, GameSetupPlayer } from "@/entities/data/types";
+import type { GameSetup, GameSetupHome, GameSetupPlayer } from "@/entities/data/types";
 import { getTableName } from "@/entities/game/playerUtils";
 import { useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useSettingsStore } from "@/state/appStore";
 import { usePortrait } from "./FactionBackdrop";
 import { HomeSetupPanel, homeDraftFrom, validateHomeDraft, type HomeDraft } from "./HomeSetupPanel";
+import { fleetCountsByType } from "./fleetUnits";
 import styles from "./GameSetupOverlay.module.css";
 
 /** How many Stage I objectives the engine reveals at the end of setup (`REVEALED_AT_SETUP`). */
@@ -54,6 +56,45 @@ type SetupPlayerView = GameSetupPlayer;
 function playerSwatch(player?: GameSetupPlayer): CSSProperties {
   const color = player?.color ? COLOR_SWATCH[player.color] : undefined;
   return color ? ({ "--player": color } as CSSProperties) : {};
+}
+
+/**
+ * Home setup column: the faction's starting fleet (`/factions/{id}`) gives the ships
+ * in space their counts and variant names. Mounted only while a HOME setup is shown,
+ * so a closed overlay or a legacy stage never creates or fetches the faction query.
+ */
+function HomeSetupColumn({
+  home,
+  draft,
+  onChange,
+  faction,
+  color,
+  disabled,
+}: {
+  home: GameSetupHome;
+  draft: HomeDraft;
+  onChange: (next: HomeDraft) => void;
+  faction: string | null;
+  color: string | null;
+  disabled: boolean;
+}) {
+  const { data: factionInfo } = useFaction(faction);
+  const spaceCounts = useMemo(
+    () => fleetCountsByType(factionInfo?.starting_units),
+    [factionInfo],
+  );
+  return (
+    <HomeSetupPanel
+      home={home}
+      draft={draft}
+      onChange={onChange}
+      faction={faction}
+      color={color}
+      spaceCounts={spaceCounts}
+      factionUnits={factionInfo?.units}
+      disabled={disabled}
+    />
+  );
 }
 
 /** The player's own faction beside the setup on a wide screen; decoration only. */
@@ -303,7 +344,7 @@ export function GameSetupOverlay() {
             />
           ) : home && currentDraft && subjectId ? (
             <div className={styles.split}>
-              <HomeSetupPanel
+              <HomeSetupColumn
                 home={home}
                 draft={currentDraft}
                 onChange={(next) => setDraft({ for: subjectId, ...next })}
