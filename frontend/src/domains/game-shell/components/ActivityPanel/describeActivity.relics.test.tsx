@@ -146,6 +146,6 @@ describe("describeActivity — relic facts (T-0120)", () => {
         delta: null,
       },
     ]);
-    expect(screen.getByText(/used Dominus Orb on a/)).toBeInTheDocument();
+    expect(document.body).toHaveTextContent(/used Dominus Orb on a Cruiser/);
   });
 });

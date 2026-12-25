@@ -734,6 +734,9 @@ export type ActivityFact = {
    *  hauls out of the wrecks in a later entry, played as Ipswitch's hero scene (T-0172). Absent =
    *  an ordinary note, never a hero replay. */
   marker?: string | null;
+  /** The leader really used when `value` is only the text it borrowed (`yssarilagent` = Ssruu as
+   *  another player's agent, RULES.md 62.22). Absent = the component itself. */
+  via?: string | null;
 };
 
 export type Activity = {
@@ -749,6 +752,8 @@ export type Activity = {
   turn_player?: string | null;
   /** Tactical step ("ACTIVATION", "MOVEMENT", …); null outside a tactical action / old saves. */
   step?: string | null;
+  /** As `ActivityFact.via`, for the component in `subject`. */
+  via?: string | null;
   facts: ActivityFact[];
 };
 

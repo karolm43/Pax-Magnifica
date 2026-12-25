@@ -134,6 +134,11 @@ export type EngineConfigInfo = {
   valid_personalities: string[];
   // Pozycje miejsc przy stole (sloty domowe) w kolejności; indeks = `SetupSlot.seat`.
   seats: string[];
+  // Map string a new game without a map gets (lobby preview). Optional: an older server
+  // does not send these fields.
+  default_map_string?: string;
+  // System id of the centre tile (`000`) of that map: 112 with Thunder's Edge, 18 without.
+  center_system_id?: string;
 };
 
 /** Pobiera konfigurację silnika (dozwolony zbiór trudności bota). */

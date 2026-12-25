@@ -91,12 +91,19 @@ export async function openMenu(page: Page) {
 export const strategyPick = (page: Page) => page.getByRole("list", { name: "Strategy cards" });
 
 /*
- * One backend serves the whole run: a lobby left open by an interrupted scenario would hide
- * "Create lobby" in the next one (the Play screen offers "Return to lobby" instead).
+ * One shared clean slate for every scenario (T-0920): one backend serves the whole run, so a
+ * previous spec's lobby, draft or network mode would meet the next one. A stored Milty draft
+ * makes POST /bot/game/new read the draft instead of the request (src/api/routers/game.py
+ * post_new_game), and a solo game's creator opens the network lobby (POST /bot/lobby/open),
+ * which leaves /network/me in network mode. `reset: true` clears the lobby, its members, seats
+ * and draft and lifts the started lock; `close` returns the server to local play. Both routes
+ * already exist (src/api/routers/network.py).
  */
-export async function closeLeftoverLobby(page: Page): Promise<void> {
-  const response = await page.request.post("/bot/lobby/close");
-  expect(response.ok()).toBe(true);
+export async function resetServer(page: Page): Promise<void> {
+  const opened = await page.request.post("/bot/lobby/open", { data: { reset: true } });
+  expect(opened.ok(), await opened.text()).toBe(true);
+  const closed = await page.request.post("/bot/lobby/close", { data: {} });
+  expect(closed.ok(), await closed.text()).toBe(true);
 }
 
 /*
@@ -171,7 +178,7 @@ export async function startSoloGame(page: Page, faction = "The Federation of Sol
 }
 
 export async function openSoloIntro(page: Page, faction: string): Promise<void> {
-  await closeLeftoverLobby(page);
+  await resetServer(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("textbox", { name: "Your name" }).fill("Tester");
