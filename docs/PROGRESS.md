@@ -315,3 +315,11 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Files: `src/core/{technology,research_offer,rules_hooks}.py`, `src/core/strategy_cards/technology.py`, `src/core/hooks/{relics_passive,agendas_directives,agendas_pax,agendas_pax_1,agendas_pax_4,agendas_pax_5}.py`, `src/core/hooks/factions/{nekro,deepwrought}.py`, `src/engine/{legal,legal_strategy}.py`; `frontend/src/domains/technology/{ReplacedResearchOverlay,TechnologyOverlay,techModel}*`, `frontend/src/domains/strategy/cards/Technology*`, `frontend/src/domains/offers/{ResearchOfferOverlay,TechPickField}.tsx`; `docs/rules/R62.md`.
 - QA: full pytest 13484 passed, 112 skipped, 1 red under load (`test_ws_revalidate`, a clock race of the test, fixed in T-0935; alone 26 passed); ruff, mypy, tsc, eslint clean; whole vitest 5155 passed; build. No Playwright, the ticket does not ask for it.
 - The backend needs a restart.
+
+## 2026-12-25 - T-0935 red means a bug again: tests that failed only under load
+
+- Result: the tests of the public funnel, of closing a table, of refused uploads and of the stuck send wait for the event itself instead of a number of seconds, with wide guards that fail with a clear message; the two flight tests that sample 60 s have a limit of their own. "max steps" of the bot runner says round, phase, state and the last 30 moves with seat and kind.
+- Found on the way: the "max steps" of the bot round was no load at all. An open reaction pause waited for the simulated person, who never passed it; the test does now. In a real game the person passes in the Decisions panel, and a game with one person waits for them on purpose.
+- Also checked: a client whose connection is stuck loses the whole socket, never only the newest map, and reads the current state when it reconnects (`src/api/connection_manager.py:216-220`, `useBackendPush.ts:101-118`).
+- Files: `tests/{test_serve_public,test_tables,test_request_limits,test_ws_revalidate}.py`, `tests/engine/test_bot_runner.py`, `frontend/src/domains/battle/manoeuvres.test.ts`. No code of the game changed.
+- QA: both reviews APPROVE; the five backend files 126 passed beside a full pytest at 100% CPU; vitest `manoeuvres` 27 passed; ruff, tsc, eslint clean.
