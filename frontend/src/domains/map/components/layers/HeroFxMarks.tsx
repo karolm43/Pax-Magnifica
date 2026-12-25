@@ -8,7 +8,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { Tile } from "@/entities/game/types";
 import { HEX_PATH, TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePositioning";
 import { getPlanetPositionsBySystemId } from "@/entities/lookup/planets";
-import type { FxMark } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
+import type { ENCORE_BOARD_FX, FxMark } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
 import type { SignatureUnits } from "@/domains/game-shell/components/KeyMoments/keyMoments";
 import { asyncOfBase } from "@/domains/movement/routeTypes";
 import base from "./HeroBoardFxLayer.module.css";
@@ -278,18 +278,32 @@ const MARGINALS: Pt[][] = seq(12, (k) => [
  * planet that got pieces a tortoise carapace, seen from above, settles (a central scute, six
  * costal scutes, twelve marginals along the rim), and the growth rings appear inside every scute
  * one by one: one ring for each unit the card really placed there (`heroUnits`, at most 4; an old
- * entry draws one). Slow, one tone, no glow beyond a soft rim.
+ * entry draws one). The plates lift like a visor to reveal the new garrison.
  */
-function Carapace({ placed = 1 }: DrawProps) {
+function Carapace({ placed = 1, garrison, owner }: DrawProps) {
   const rings = Math.max(1, Math.min(CARAPACE_MAX, placed));
   return (
-    <g className={fx.carapace} data-rings={rings} transform="scale(1 0.86)">
+    <g data-rings={rings}>
+      <g className={fx.garden}>
+        {[-1, 1].map(side => (
+          <g key={side} transform={`scale(${side} 1)`}>
+            <path d="M0 37Q64 46 69 -26 Q66 27 86 13 Q63 55 0 49" fill="rgb(var(--shell-jade))" stroke="rgb(var(--shell-inlay))" />
+            {seq(7, i => (
+              <path key={i} transform={`rotate(${i * 13 - 21})`}
+                d="M64 0Q62 -11 80 -20Q81 -6 64 0M64 0Q49 -7 52 -21Q64 -12 64 0"
+                fill={i % 2 ? "rgb(var(--shell-scale))" : "rgb(var(--shell-tip))"} stroke="rgb(var(--shell-seam))" />
+            ))}
+          </g>
+        ))}
+      </g>
+      <g className={fx.visor}>
+      <g transform="scale(1.09 .91)">
       <ellipse className={fx.carapaceShade} rx={SHELL.margin + 6} ry={SHELL.margin + 6} />
       {MARGINALS.map((m, i) => (
-        <path key={`m${i}`} className={fx.marginal} d={closed(m)} />
+        <path key={`m${i}`} className={fx.marginal} d={closed(m)} style={vars({ "--k": i % 6 })} />
       ))}
       {SCUTES.map((s, i) => (
-        <path key={`s${i}`} className={fx.scute} d={closed(s)} />
+        <path key={`s${i}`} className={fx.scute} d={closed(s)} style={vars({ "--k": i })} />
       ))}
       {seq(rings, (k) => (
         <g key={k} className={fx.growthRing} data-ring style={vars({ "--k": k })}>
@@ -299,6 +313,18 @@ function Carapace({ placed = 1 }: DrawProps) {
         </g>
       ))}
       <path className={fx.carapaceRim} d={closed(seq(12, (k) => polar(SHELL.margin, k * 30 + 30)))} />
+      </g>
+      </g>
+      {garrison && (
+        <g className={fx.garrison}>
+          <ellipse cy={15} rx={51} ry={23} fill="rgb(var(--shell-well))" stroke="rgb(var(--shell-rim))" strokeWidth={2} />
+          {garrison.map((unit, i) => (
+            <g key={i} transform={`translate(${(i % 2 - (garrison.length > 1 ? .5 : 0)) * 40} ${garrison.length > 2 ? Math.floor(i / 2) * 32 - 7 : 9})`}>
+              <Piece unit={unit} size={44} owner={signatureOwner(owner, undefined)} />
+            </g>
+          ))}
+        </g>
+      )}
     </g>
   );
 }
@@ -349,7 +375,7 @@ function Legion({ owner, shadows = [] }: DrawProps) {
 
 /** A technology card in Rin's tank (px) and the most columns the tank holds. */
 export const TANK_CARD = { w: 30, h: 42, gap: 8 };
-const TANK_COLS = 3;
+const TANK_COLS = 4;
 /** Tank walls around the cards: side, top (cap + water surface), bottom (base). */
 const TANK_PAD = { side: 14, top: 34, bottom: 24 };
 
@@ -384,22 +410,44 @@ const TANK_BUBBLES = seq(4, (i) => ({ x: ((i * 37) % 80) / 100 - 0.4, lag: i * 5
  * under the sea (`factions/base.json:203`, T-0043): over the Jol-Nar home system one steel-capped
  * laboratory tank fills with water, and inside it each technology Rin swapped (`techs` = the
  * `tech` facts of the entry; none = every card kept, the tank stays empty) sinks away, dark,
- * while its replacement settles down through the water into the same place. A few slow bubbles;
- * one tone, no glow.
+ * while its replacement settles down through the water into the same place. The tank itself
+ * breathes: Rin's gills flare as the memory comes back (cardLore.ts, jolnarhero).
  */
 function LabTank({ techs = 0 }: DrawProps) {
   const { w, h, cards } = tankLayout(techs);
-  const card = (cls: string) => (
+  const card = (old: boolean) => (
     <>
-      <rect className={cls} x={-TANK_CARD.w / 2} y={-TANK_CARD.h / 2} width={TANK_CARD.w} height={TANK_CARD.h} rx={3} />
-      <path className={fx.tankCardMark} d={`M ${-TANK_CARD.w / 2 + 6} ${-TANK_CARD.h / 2 + 8} h ${TANK_CARD.w - 12}`} />
+      <rect className={old ? fx.tankCardOld : fx.tankCard} x={-TANK_CARD.w / 2} y={-TANK_CARD.h / 2}
+        width={TANK_CARD.w} height={TANK_CARD.h} rx={3} />
+      <path d="M-11 -17H11M-11 17H11" stroke="currentColor" strokeWidth={3} />
+      {old ? <path d="M0 -10L10 6H-10Z" fill="none" stroke="currentColor" strokeWidth={2} /> : (
+        <g fill="none" stroke="currentColor" strokeWidth={1.5}>
+          {[-60, 0, 60].map(angle => <ellipse key={angle} transform={`rotate(${angle})`} rx={4} ry={11} />)}
+          <circle r={2} fill="white" />
+        </g>
+      )}
     </>
   );
   return (
+    <g transform={`scale(${Math.min(1.36, 235 / h)})`}>
     <g className={fx.labTank}>
+      {[-1, 1].map(side => (
+        <g key={side} transform={`scale(${side} 1) translate(${w / 2 - 3} 0)`}>
+          <g className={fx.gills}>
+            {seq(6, i => (
+              <g key={i} transform={`translate(0 ${i * 12 - 28}) rotate(${i * 13 - 32})`}>
+                <path d="M0 -8Q33 -1 51 -24Q42 2 19 7L0 10Z" fill="url(#hylarGill)" stroke="rgb(var(--gill-edge))" />
+                <path d="M0 -2Q34 -2 48 -20M0 3L26 -4" stroke="rgb(var(--gill-vein))" fill="none" />
+              </g>
+            ))}
+          </g>
+        </g>
+      ))}
       <rect className={fx.tankGlass} x={-w / 2} y={-h / 2} width={w} height={h} rx={10} />
       <g className={fx.tankWater}>
         <rect className={fx.tankWaterBody} x={-w / 2 + 3} y={-h / 2 + 18} width={w - 6} height={h - 30} rx={6} />
+        <path transform={`translate(0 ${-h / 2 + 18}) scale(${(w - 6) / 100} 1)`}
+          d="M-50 0C-13 -13 14 12 50 0C27 20 -21 1 -50 4Z" fill="rgb(var(--tank-foam))" />
       </g>
       {TANK_BUBBLES.map((b, i) => (
         <circle
@@ -412,13 +460,19 @@ function LabTank({ techs = 0 }: DrawProps) {
         />
       ))}
       {cards.map((c, i) => (
-        <g key={i} transform={`translate(${c.x} ${c.y})`} data-tech style={vars({ "--i": i })}>
-          <g className={fx.tankOld}>{card(fx.tankCardOld)}</g>
-          <g className={fx.tankNew}>{card(fx.tankCard)}</g>
+        <g key={i} transform={`translate(${c.x} ${c.y})`} data-tech style={vars({ "--i": i % TANK_COLS })}>
+          <g className={fx.tankOld}>{card(true)}</g>
+          <g className={fx.tankNew}>{card(false)}</g>
         </g>
       ))}
-      <rect className={fx.tankCap} x={-w / 2 - 6} y={-h / 2 - 6} width={w + 12} height={16} rx={3} />
-      <rect className={fx.tankCap} x={-w / 2 - 6} y={h / 2 - 10} width={w + 12} height={16} rx={3} />
+      {[-1, 1].map(side => (
+        <g key={side} transform={`scale(1 ${side}) translate(0 ${h / 2 - 2})`}>
+          <rect className={fx.tankCap} x={-w / 2 - 6} y={-8} width={w + 12} height={16} rx={5} />
+          <path d={`M${-w / 2} 1H${w / 2}M-19 1L0 14L19 1`} fill="rgb(var(--tank-frame))" stroke="rgb(var(--tank-rim))" strokeWidth={2} />
+          <circle r={5} fill="rgb(var(--tank-lens))" stroke="rgb(var(--tank-rivet))" strokeWidth={2} />
+        </g>
+      ))}
+    </g>
     </g>
   );
 }
@@ -884,6 +938,15 @@ export function MarkDefs() {
         <stop offset="100%" style={c("rgb(40 26 18)", 0.75)} />
       </linearGradient>
       {/* Outline of a marked system: only the rim of the hex is tinted, the units in it stay readable. */}
+      <linearGradient id="hylarGill" x2="1" y2=".5">
+        <stop stopColor="rgb(var(--gill-root))" /><stop offset=".48" stopColor="rgb(var(--gill-mid))" /><stop offset="1" stopColor="rgb(var(--gill-tip))" />
+      </linearGradient>
+      <linearGradient id="hylarWater" x2="0" y2="1">
+        <stop stopColor="rgb(var(--tank-surface))" /><stop offset=".48" stopColor="rgb(var(--tank-mid))" /><stop offset="1" stopColor="rgb(var(--tank-deep))" />
+      </linearGradient>
+      <linearGradient id="jadeScute" x2=".28" y2="1">
+        <stop stopColor="rgb(var(--shell-glint))" /><stop offset=".25" stopColor="rgb(var(--shell-mid))" /><stop offset="1" stopColor="rgb(var(--shell-deep))" />
+      </linearGradient>
       <radialGradient id="fxHexRim">
         <stop offset="80%" style={c("rgb(var(--tone))", 0)} />
         <stop offset="100%" style={c("rgb(var(--tone))", 0.36)} />
@@ -919,12 +982,13 @@ type DrawProps = {
   rimShift?: { x: number; y: number };
   /** Units the hero really placed on this planet (Xxcha's shell: one growth ring each). */
   placed?: number;
+  garrison?: string[];
   /** Technologies the hero swapped (Rin's tank: one card each). */
   techs?: number;
 };
 
 /** The units a signature note placed, as sprite keys in placing order (RULES.md 64.5). */
-function signatureUnits(units: Record<string, number> | undefined): string[] | undefined {
+export function signatureUnits(units: Record<string, number> | undefined): string[] | undefined {
   if (units === undefined) return undefined;
   return Object.entries(units).flatMap(([baseType, count]) =>
     Array.from({ length: Math.max(0, count) }, () => asyncOfBase(baseType)),
@@ -983,7 +1047,7 @@ function victimOwner(victim: MarkOwner | null | undefined): SignatureOwner | und
 // (`EmpyreanFxMarks`), Nomad (`NomadFxMarks`), Yssaril (`YssarilFxMarks`), Firmament (`FirmamentFxMarks`).
 type TileMark = Exclude<FxMark, "nova" | "converter" | "rift" | "portal" | "voidwing" | "tether" | "timewarp" | "memoria" | "memoriaII" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "fragment" | "breach" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "eternity">;
 const DRAW: Record<
-  Exclude<TileMark, "maw" | SignatureGlyphName>,
+  Exclude<TileMark, "maw" | SignatureGlyphName | keyof typeof ENCORE_BOARD_FX>,
   (props: DrawProps) => ReactNode
 > = {
   bloom: Bloom,
@@ -1023,7 +1087,7 @@ export function Mark({
   marks = 1,
   outline = true,
 }: {
-  mark: TileMark;
+  mark: Exclude<TileMark, keyof typeof ENCORE_BOARD_FX>;
   tile: Tile;
   index: number;
   /** The planet the effect happens on (RULES.md 64.5); without it the mark keeps the system centre. */
@@ -1052,6 +1116,13 @@ export function Mark({
   outline?: boolean;
 }) {
   const c = markPoint(tile, planet);
+  // The hero fact counts pieces, not types. Only show sprites when the garrison on
+  // the resolved board proves the composition; never pick arbitrarily from a mixed force.
+  const defenders = mark === "carapace" && planet && placed
+    ? (tile.planets[planet]?.unitsByFaction?.[owner?.faction ?? ""] ?? [])
+        .filter(u => u.entityId === "mf" || u.entityId === "pd")
+        .flatMap(u => seq(u.count, () => u.entityId))
+    : [];
   const signature = isGlyph(mark);
   const Draw = mark === "maw" || signature ? null : DRAW[mark];
   return (
@@ -1102,6 +1173,7 @@ export function Mark({
             rim={mark === "relay" ? glassRim(tile) : undefined}
             rimShift={mark === "relay" ? { x: center(tile).x - c.x, y: center(tile).y - c.y } : undefined}
             placed={placed}
+            garrison={defenders.length === placed ? defenders : undefined}
             techs={heroTechs}
           />
         ) : (

@@ -655,8 +655,8 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       ],
     },
   },
-  // Deepwrought and Crimson keep their other moments: Visionaria Select (Deepwrought) and
-  // Subatomic Splicer (Crimson) were puns or stock icons and are gone (T-0043 drop verdict).
+  // Visionaria Select and Subatomic Splicer require a later outcome, not the generic
+  // use note. They run through the resolved board events in keyMoments.ts.
   // Yssaril - Mageon Implants (ACTION: look at a rival's action cards and take 1). Tier B over the
   // victim's home: the rival's hand slides FACE-DOWN out of a pool of shadow, one card peels away
   // and the rest sink back (T-0134; `cardLore.ts:367`) - which card never shows (RULES.md 64.1).

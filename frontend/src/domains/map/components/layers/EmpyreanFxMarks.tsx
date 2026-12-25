@@ -2,9 +2,7 @@
  * The Empyrean on the board (RULES.md 62.20, 64.4):
  * - `VoidWingMark` — Conservator Procyon's Multiverse Shift (`HERO_BOARD_FX.empyreanhero`, 7 s):
  *   in every planetless system the frontier token settles on a dark disc in a violet void mist;
- *   where the Empyrean have ships (`explore`) a leathery wing folds slowly over the token (lands
- *   at 3.7 s) and its edges dissolve as the token is read - the token is explored and leaves
- *   the map under the wing.
+ *   where the Empyrean have ships (`explore`), folding wings cover the token and reveal a star chart.
  * - `VoidTetherMark` — a Void Tether placed / moved onto a border (`TETHER_BOARD_FX`, 3.4 s): a
  *   seam of darkness is drawn along the edge the two systems share, void chains lock it and both
  *   sides recoil from it; `closing` = the border the tether left dissolves.
@@ -86,18 +84,17 @@ export function EmpyreanFxDefs() {
         <stop offset="82%" style={tone(0.9)} />
         <stop offset="100%" style={tone(0)} />
       </linearGradient>
-      <filter id="fxVoidWisp" x="-60%" y="-60%" width="220%" height="220%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="3" seed="11" />
-        <feDisplacementMap in="SourceGraphic" scale="55" xChannelSelector="R" yChannelSelector="G" />
-      </filter>
+      <linearGradient id="fxQuill" x2=".28" y2="1">
+        <stop stopColor="rgb(var(--wing-ridge))" /><stop offset=".18" stopColor="rgb(var(--wing-mid))" />
+        <stop offset=".62" stopColor="rgb(var(--wing-deep))" /><stop offset="1" stopColor="rgb(var(--wing-fold))" />
+      </linearGradient>
     </defs>
   );
 }
 
 /**
  * The leathery wing, drawn from its shoulder at (0, 0): the arm to the wrist, four finger bones
- * and the membrane between them with a scalloped trailing edge. In this frame the frontier token
- * lies at `WING_TOKEN`, well inside the membrane.
+ * and the membrane between them with a scalloped trailing edge.
  */
 export const WING = {
   wrist: { x: 110, y: -24 },
@@ -108,9 +105,6 @@ export const WING = {
     { x: 92, y: 128 },
   ],
 };
-const WING_TOKEN = { x: 150, y: 48 };
-/** The wing is drawn at this scale so that it stays inside its own system. */
-const WING_SCALE = 0.74;
 /** The membrane: shoulder, wrist, each finger tip joined to the next by an inward scallop. */
 const WING_MEMBRANE = (() => {
   const [a, b, c, d] = WING.tips;
@@ -128,7 +122,7 @@ function fingerBone(t: { x: number; y: number }): string {
   const cy = (wy + t.y) / 2 - ((t.x - wx) / len) * bow;
   return `M ${wx} ${wy} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${t.x} ${t.y}`;
 }
-/** The trailing edge alone (tip to tip), which dissolves first as the token is read. */
+/** The scalloped trailing edge, tip to tip. */
 const WING_EDGE = (() => {
   const [a, b, c, d] = WING.tips;
   return `M ${a.x} ${a.y} Q 246 46 ${b.x} ${b.y} Q 214 104 ${c.x} ${c.y} Q 140 114 ${d.x} ${d.y} Q 34 86 0 44`;
@@ -136,8 +130,8 @@ const WING_EDGE = (() => {
 
 /**
  * Multiverse Shift in one system (Conservator Procyon, `leaders/pok.json:963`): the frontier
- * token settles on a dark disc in the void mist; where it explores, a leathery wing folds slowly
- * over the token and its edges dissolve as the token is read. No eye: the Empyrean are faceless
+ * token settles on a dark disc in the void mist; exploration replaces it with a star chart
+ * beneath the wings. No eye: the Empyrean are faceless
  * (ANIMATIONS_LORE.md, T-0043).
  */
 export function VoidWingMark({ tile, index, explore }: { tile: Tile; index: number; explore: boolean }) {
@@ -145,11 +139,12 @@ export function VoidWingMark({ tile, index, explore }: { tile: Tile; index: numb
   return (
     <g
       className={classes.eye}
+      data-frontier=""
       data-explore={explore || undefined}
       transform={`translate(${at.x} ${at.y})`}
-      style={vars({ "--i": index % 12 })}
+      style={vars({ "--i": index % 4 })}
     >
-      <g className={classes.mist} filter="url(#fxVoidWisp)">
+      <g className={classes.mist}>
         <circle r={190} fill="url(#fxVoidMist)" />
         <circle r={130} cx={36} cy={-22} fill="url(#fxVoidMist)" />
       </g>
@@ -175,15 +170,28 @@ export function VoidWingMark({ tile, index, explore }: { tile: Tile; index: numb
         />
       </g>
       {explore && (
-        <g transform={`scale(${WING_SCALE}) translate(${-WING_TOKEN.x} ${-WING_TOKEN.y})`}>
-          <g className={classes.wing} data-wing>
-            <path className={classes.membrane} d={WING_MEMBRANE} />
-            <path className={classes.membraneEdge} d={WING_EDGE} />
-            <path
-              className={classes.bone}
-              d={`M 0 0 Q 56 -22 ${WING.wrist.x} ${WING.wrist.y} ${WING.tips.map(fingerBone).join(" ")}`}
-            />
+        <g data-wing>
+          <g className={classes.chart}>
+            <path d="M-65 9L-32 -21L-9 12L33 -33L65 -8M-9 12L17 39L65 -8"
+              fill="none" stroke="rgb(var(--chart-line))" strokeWidth={2} />
+            {[[-65,9],[-32,-21],[-9,12],[33,-33],[65,-8],[17,39]].map(([x,y], i) => (
+              <path key={i} transform={`translate(${x} ${y})`} fill="rgb(var(--chart-star))" d="M0 -12L2 -2L9 0L2 2L0 12L-2 2L-9 0L-2 -2Z" />
+            ))}
           </g>
+          {[-1, 1].map(side => (
+            <g key={side} transform={`translate(0 -48) scale(${side * .54} .54)`}>
+              <g className={classes.wing}>
+                <path className={classes.membrane} d={WING_MEMBRANE} />
+                <path fill="rgb(var(--wing-vein))" opacity=".3" d="M110 -24Q245 19 268 96Q228 22 110 -24M110 -24Q174 69 196 150Q146 44 110 -24M110 -24Q79 43 92 128Q104 55 110 -24" />
+                <path className={classes.membraneEdge} d={WING_EDGE} />
+                <path className={classes.bone}
+                  d={`M 0 0 Q 56 -22 ${WING.wrist.x} ${WING.wrist.y} ${WING.tips.map(fingerBone).join(" ")}`} />
+                <path d="M0 4Q64 -29 110 -24Q133 -44 145 -37L126 -25Q251 -22 296 6Q191 -15 110 -11Z" fill="rgb(var(--wing-bone))" />
+              </g>
+            </g>
+          ))}
+          <path className={classes.cowl} fill="rgb(var(--wing-cowl))" stroke="rgb(var(--wing-edge))" strokeWidth={2}
+            d="M0 -93Q-21 -81 -26 -44L-15 -52L0 -29L15 -52L26 -44Q21 -81 0 -93Z" />
         </g>
       )}
     </g>

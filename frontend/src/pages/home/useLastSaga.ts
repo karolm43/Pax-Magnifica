@@ -98,11 +98,10 @@ const MOMENT_RANK: Record<KeyMoment["kind"], number> = {
   signature: 6,
   crimson: 7,
   ralnel: 8,
-  icon: 9,
-  tide: 10,
-  dive: 11,
-  wormhole: 12,
-  tether: 13,
+  tide: 9,
+  dive: 10,
+  wormhole: 11,
+  tether: 12,
 };
 
 function rankMoments(entries: ActivityEntry[], currentSeq: number | null): KeyMoment[] {

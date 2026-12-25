@@ -32,6 +32,7 @@ import {
 } from "./keyMoments";
 import {
   CRIMSON_BOARD_FX,
+  ENCORE_BOARD_FX,
   HERO_BOARD_FX,
   RELIC_BOARD_FX,
   DIVE_BOARD_FX,
@@ -72,10 +73,9 @@ const DURATION: Record<KeyMoment["kind"], number> = {
   tether: 0, // Empyrean Void Tether: board effect only
   tide: 0, // Deepwrought Oceanbound: board effect only
   dive: 0, // Eanautic: board effect only
-  icon: 0, // The Icon: board effect only
-  crimson: 0, // Crimson Rebellion (breaches, swap, Sundered, Sever): board effect only
+  crimson: 0, // Crimson Rebellion (breaches, Sever): board effect only
   ralnel: 0, // Ral Nel (Survival Instinct, Last Dispatch): board effect only
-  obsidian: 0, // Seethe is board-only; The Blade's Orchestra sets its own length in `durationOf`
+  obsidian: 0, // The Blade's Orchestra sets its own length in `durationOf`
   signature: 0, // Faction signature (RULES.md 64.5): board effect only, no scene
 };
 /** Wygaszanie sceny (zgodne z CSS `.leaving`). */
@@ -121,7 +121,7 @@ export function momentSceneKey(moment: KeyMoment): string {
               ? `${moment.a}-${moment.b}`
               : moment.kind === "tide"
                 ? `${moment.card ?? ""}@${moment.position}`
-                : moment.kind === "dive" || moment.kind === "icon"
+                : moment.kind === "dive"
                   ? `${moment.from}-${moment.to}`
                   : moment.kind === "crimson" || moment.kind === "ralnel" || moment.kind === "obsidian"
                     ? `${moment.fx}@${moment.position}`
@@ -156,9 +156,14 @@ function microRecipe<T extends SignatureRecipe>(recipe: T): T {
 
 const isHero = (id: string) => getLeaderById(id)?.type === "hero";
 
-/** A signature whose recipe waits for the battle window to close (`SignatureFx.afterBattle`). */
-const playsAfterBattle = (m: KeyMoment) =>
-  m.kind === "signature" && signatureRecipe(m.ability, m.detail)?.afterBattle === true;
+/** Board outcomes have their own recipes and always wait for the map to be visible. */
+function signatureFor(m: KeyMoment): SignatureFx | undefined {
+  if (m.kind !== "signature") return undefined;
+  return m.boardMark
+    ? { tier: "A", recipe: ENCORE_BOARD_FX[m.boardMark], afterBattle: true }
+    : signatureRecipe(m.ability, m.detail);
+}
+const playsAfterBattle = (m: KeyMoment) => signatureFor(m)?.afterBattle === true;
 
 /** Everything every note of one signature says was placed, summed by base type (a battle mark
  *  shows one unit; Indoctrination's note carries one). */
@@ -736,6 +741,8 @@ export function KeyMomentStage() {
   const [queue, setQueue] = useState<KeyMoment[]>([]);
   /** Map and card signatures kept until the battle window closes (`SignatureFx.afterBattle`). */
   const [parked, setParked] = useState<KeyMoment[]>([]);
+  const [payments, setPayments] = useState<Extract<KeyMoment, { kind: "signature" }>[]>([]);
+  const settledPayment = useRef(0);
   // wait -> on (scena) -> leaving (wygaszanie) -> [board: efekt bohatera na mapie] -> następny.
   const [shown, setShown] = useState<"wait" | "on" | "leaving" | "board">("wait");
   const playFx = useHeroFx((s) => s.play);
@@ -752,26 +759,66 @@ export function KeyMomentStage() {
   /** Systems the deferred hero's production went through - where its board effect lands. */
   const [produced, setProduced] = useState<string[]>([]);
 
+  // Release before intake so a player undo that closes combat prunes these too.
+  const battleOpen = gameState?.activeCombat != null || gameState?.activeInvasion != null;
+  useEffect(() => {
+    if (battleOpen || !parked.length) return;
+    setQueue(cur => [...cur, ...parked]);
+    setParked(cur => cur.slice(parked.length));
+  }, [battleOpen, parked]);
+
   useEffect(() => {
     if (!feed || me === undefined) return;
     const latest = feed.entries.at(-1)?.seq ?? 0;
+    const through = feed.current_seq ?? latest;
+    // Host undo retains a redo tail; player undo replaces the branch at a higher seq.
+    const live = new Set(feed.entries.filter(e => e.seq <= through).map(e => e.seq));
+    const kept = (m: KeyMoment) => live.has(m.seq) &&
+      (m.kind !== "signature" || m.paymentSeq === undefined || live.has(m.paymentSeq));
+    const prune = <T extends KeyMoment,>(cur: T[]) => cur.every(kept) ? cur : cur.filter(kept);
+    setQueue(prune);
+    setParked(prune);
+    setPayments(prune);
     if (seen.current === null || latest < seen.current) {
+      settledPayment.current = 0;
       seen.current = latest; // pierwszy odczyt / nowa gra — stare wpisy nie są nowością
       return;
     }
     const since = seen.current;
     seen.current = Math.max(since, latest);
     if (adminFastMode) return;
+    const archive = Object.keys(feed.players).find(id => feed.players[id].faction === "deepwrought");
     const fresh = feed.entries
-      .filter((e) => e.seq > since && (feed.current_seq === null || e.seq <= feed.current_seq))
-      .flatMap((e) => momentsForEntry(e, isHero))
-      .filter((m) => m.kind !== "signature" || factionFx !== "off");
+      .flatMap((e, i) => e.seq > since && e.seq <= through
+        ? momentsForEntry(e, isHero, feed.entries.slice(0, i), archive) : [])
+      .filter((m) => m.kind !== "signature" || (factionFx !== "off" &&
+        (m.paymentSeq === undefined || m.paymentSeq > settledPayment.current)));
+    const select = fresh.filter((m): m is Extract<KeyMoment, { kind: "signature" }> =>
+      m.kind === "signature" && m.boardMark === "visionaria");
+    const paid = select.filter(m => m.detail === "payment");
+    if (select.length) {
+      const answered = new Set(select.filter(m => m.detail !== "payment").map(m => m.paymentSeq));
+      setPayments(cur => [...cur, ...paid].filter(p => !answered.has(p.seq)));
+    }
     // Keep covered signatures out of the way of in-battle effects.
-    const later = fresh.filter(playsAfterBattle);
+    const later = fresh.filter(m => playsAfterBattle(m) && !(m.kind === "signature" && paid.includes(m)));
     const now = fresh.filter((m) => !playsAfterBattle(m));
     if (later.length > 0) setParked((cur) => [...cur, ...later]);
     if (now.length > 0) setQueue((cur) => [...cur, ...now]);
   }, [feed, me, adminFastMode, factionFx]);
+
+  // The participant may decline research or have nothing legal to research. Wait for
+  // the public choice to close and allow the separate Activity query to catch up.
+  const researching = gameState?.pendingOffers?.some(o => o.label === "Visionaria Select: research");
+  useEffect(() => {
+    if (!payments.length || researching) return;
+    const timer = window.setTimeout(() => {
+      settledPayment.current = payments[payments.length - 1].seq;
+      setParked(cur => [...cur, ...payments]);
+      setPayments(cur => cur.slice(payments.length));
+    }, DEFER_GRACE_MS);
+    return () => window.clearTimeout(timer);
+  }, [payments, researching]);
 
   const current = queue[0];
 
@@ -837,7 +884,7 @@ export function KeyMomentStage() {
             : current.kind === "hero" && current.battleOnly
               ? true
               : [
-                  "converter", "wormhole", "tether", "tide", "dive", "icon", "crimson", "ralnel",
+                  "converter", "wormhole", "tether", "tide", "dive", "crimson", "ralnel",
                   "signature",
                 ].includes(current.kind);
         setShown(boardOnly ? "board" : "on");
@@ -848,18 +895,7 @@ export function KeyMomentStage() {
     return () => window.clearTimeout(timer);
   }, [current]);
 
-  const signature: SignatureFx | undefined =
-    current?.kind === "signature" ? signatureRecipe(current.ability, current.detail) : undefined;
-  // A signature that can also resolve in a battle (T-0064, Watcher) draws inside the battle
-  // window while it is open and on the map otherwise.
-  const battleOpen = gameState?.activeCombat != null || gameState?.activeInvasion != null;
-  // The battle window has closed (or was never open): the parked signatures join the queue.
-  useEffect(() => {
-    if (battleOpen || parked.length === 0) return;
-    setQueue((cur) => [...cur, ...parked]);
-    // Intake may have appended more moments in this same commit. Release only this render's prefix.
-    setParked((cur) => cur.slice(parked.length));
-  }, [battleOpen, parked]);
+  const signature = current && signatureFor(current);
   // A Prototype War Sun II supernova keeps its lasting map look back until its signature plays.
   const setHeldSupernovas = useHeroFx((s) => s.setHeldSupernovas);
   useEffect(() => {
@@ -904,7 +940,7 @@ export function KeyMomentStage() {
    *  A `battleOnly` hero moment (the Sleeper Cell weld, T-0172) never blocks: the battle window
    *  is open and the weld must not hold a decision behind it. */
   const blocks =
-    (current?.kind !== "signature" || signature?.tier !== "B") &&
+    !micro &&
     !(current?.kind === "hero" && current.battleOnly);
   const owner = current?.player ? feed?.players[current.player] : undefined;
 
@@ -912,7 +948,7 @@ export function KeyMomentStage() {
   // the hero sees its animation first, then its window. A tier-B mark, and a hero still waiting
   // for its own decision, hold nothing.
   const setScene = useDiceGate((s) => s.setScene);
-  const sceneOn = Boolean(current) && blocks && !micro && !deferring;
+  const sceneOn = Boolean(current) && blocks && !deferring;
   useEffect(() => {
     setScene(sceneOn);
   }, [sceneOn, setScene]);
@@ -1031,14 +1067,7 @@ export function KeyMomentStage() {
         recipe,
         faction: owner?.faction ?? null,
         color: owner?.color ?? null,
-        areas: [current.position, ...(current.to ? [current.to] : [])].map((position) => ({
-          position,
-          self: true,
-          kind: "gain" as const,
-        })),
-        // Sundered's intruders and Ahk Ravin's two ships (RULES.md 64.5) - data for the redraw.
-        lost: current.lost ?? undefined,
-        units: current.units ? [{ planet: null, units: current.units }] : undefined,
+        areas: [{ position: current.position, self: true, kind: "gain" }],
       });
     } else if (current.kind === "obsidian") {
       // The Blade's Orchestra: the flipped home first, then the puppeted homes (the strings).
@@ -1049,8 +1078,6 @@ export function KeyMomentStage() {
         color: owner?.color ?? null,
         replaced: current.replaced,
         plots: current.plots,
-        planets: current.planet ? [current.planet] : undefined,
-        units: current.units ? [{ planet: current.planet ?? null, units: current.units }] : undefined,
         areas: [current.position, ...current.puppets].map((position) => ({
           position,
           self: true,
@@ -1079,6 +1106,8 @@ export function KeyMomentStage() {
         color: owner?.color ?? null,
         planets: current.planets,
         units: signatureMapUnits(current),
+        lost: current.lost,
+        detail: current.detail,
         victim: victim ? { faction: victim.faction, color: victim.color } : null,
         areas: [
           ...current.positions.map((position) => ({ position, self: true, kind: "gain" as const })),
@@ -1139,8 +1168,8 @@ export function KeyMomentStage() {
         {current.kind === "ralnel" && <RalNelCaption moment={current} player={player} />}
         {current.kind === "obsidian" && <ObsidianCaption moment={current} player={player} />}
         {blocks && (
-          <button type="button" className={styles.skip} data-board onClick={skip}>
-            Skip <IconPlayerTrackNext size={14} />
+          <button type="button" className={styles.skip} data-board onClick={skip} aria-label="Skip">
+            {!(current.kind === "signature" && current.boardMark) && "Skip"} <IconPlayerTrackNext size={14} />
           </button>
         )}
       </>
@@ -1171,14 +1200,12 @@ export function KeyMomentStage() {
     case "crimson":
     case "ralnel":
     case "signature":
-      // Board-only kinds (and Seethe below) pass through here on their way to `board`:
+      // Board-only kinds pass through here on their way to `board`:
       // the blocking marker must stay up for the whole `sceneOn` span - returning `null`
       // dropped it for the leaving beat and windows popped back over the effect (T-0521
       // attempt 2).
       return blockingMarker; // od razu plansza (`board`)
     case "obsidian":
-      // The Blade's Orchestra gets the faction portraits; Seethe stays board-only.
-      if (current.fx !== "orchestra") return blockingMarker;
       scene = <ObsidianScene moment={current} player={player} still={reduced} />;
       break;
   }

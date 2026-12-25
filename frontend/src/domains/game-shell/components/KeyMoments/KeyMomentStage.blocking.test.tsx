@@ -1,9 +1,10 @@
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActivityEntry, ActivityFact, ActivityFeed, ActivityPlayer } from "@/api/boardQueries";
 import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
 import { useDiceGate } from "@/domains/dice/diceGate";
-import { ORCHESTRA_SCENE_MS } from "./heroBoardFx";
+import { ORCHESTRA_SCENE_MS, useHeroFx } from "./heroBoardFx";
 import { KeyMomentStage } from "./KeyMomentStage";
 import { SLEEPER_TAKEN, STELLAR_CONVERTER } from "./keyMoments";
 
@@ -16,6 +17,7 @@ import { SLEEPER_TAKEN, STELLAR_CONVERTER } from "./keyMoments";
  */
 const feedRef: { current: ActivityFeed | undefined } = { current: undefined };
 const gameRef: { current: Record<string, unknown> } = { current: {} };
+const client = { player: "p1" as string | null, reduced: false };
 
 vi.mock("@/api/useBoardEditor", async () => {
   const actual = await vi.importActual<typeof import("@/api/useBoardEditor")>(
@@ -28,7 +30,7 @@ vi.mock("@/domains/network/useNetworkMe", async () => {
   const actual = await vi.importActual<typeof import("@/domains/network/useNetworkMe")>(
     "@/domains/network/useNetworkMe",
   );
-  return { ...actual, useNetworkMe: () => ({ data: { player_id: "p1" } }) };
+  return { ...actual, useNetworkMe: () => ({ data: { player_id: client.player } }) };
 });
 
 vi.mock("@/shared/motion/motionPolicy", async () => {
@@ -37,7 +39,7 @@ vi.mock("@/shared/motion/motionPolicy", async () => {
   );
   return {
     ...actual,
-    useMotionPolicy: () => ({ reduced: false, fast: false, factionFx: "on" }),
+    useMotionPolicy: () => ({ reduced: client.reduced, fast: false, factionFx: "on" }),
   };
 });
 
@@ -95,7 +97,7 @@ function stageWith(next: ActivityEntry) {
   const view = render(<KeyMomentStage />);
   feedRef.current = {
     entries: [next],
-    players: { p1: player("mentak", "red"), p2: player("sol", "blue") },
+    players: feedRef.current!.players,
     current_seq: next.seq,
   };
   act(() => view.rerender(<KeyMomentStage />));
@@ -121,12 +123,116 @@ beforeEach(() => {
     current_seq: null,
   };
   gameRef.current = {};
+  client.player = "p1";
+  client.reduced = false;
 });
 
 afterEach(() => {
   act(() => useBattleSignatureFx.getState().stop());
   useDiceGate.getState().setScene(false);
   vi.useRealTimers();
+});
+
+describe("resolved faction events (T-0949)", () => {
+  const rally = fact({ type: "icon_rally", player_id: "p1", value: "105", detail: "101", units: { cruiser: 1 } });
+  const shred = fact({ type: "sundered", player_id: "p2", position: "tr", units: { destroyer: 1 } });
+  const select = fact({ type: "ability_used", value: "breakthroughs:deepwroughtbt", player_id: "p2" });
+  const paid = entry(41, [{ ...select, position: "103", detail: "spends 3 trade goods and gives a promissory note" }]);
+  const run = () => useHeroFx.getState().run;
+
+  it("StrictMode plays a single combined fleet, then releases the gate", () => {
+    const stage = () => <StrictMode><KeyMomentStage /></StrictMode>;
+    const view = render(stage());
+    feedRef.current = { ...feedRef.current!, entries: [entry(40, [shred, { ...shred, units: { carrier: 1 } }])] };
+    view.rerender(stage());
+    expect(run()).toMatchObject({ recipe: { mark: "sundered" }, lost: { carrier: 1, destroyer: 1 } });
+    fireEvent.click(view.getByRole("button", { name: "Skip" }));
+    expect(run()).toBeNull();
+    expect(useDiceGate.getState().scene).toBe(false);
+  });
+
+  it.each(["payment", "battle", "playing"])("player undo at a higher seq drops the %s branch", state => {
+    vi.useFakeTimers();
+    feedRef.current!.players.p1 = player("deepwrought", "red");
+    if (state === "battle") gameRef.current = { activeCombat: {} };
+    const view = stageWith(state === "payment" ? paid : entry(41, [rally, shred]));
+    if (state === "playing") expect(run()?.recipe.mark).toBe("icon");
+    else expect(run()).toBeNull();
+    gameRef.current = {};
+    feedRef.current = { ...feedRef.current!, current_seq: 42, entries: [entry(42, [])] };
+    view.rerender(<KeyMomentStage />);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(run()).toBeNull();
+    expect(useDiceGate.getState().scene).toBe(false);
+  });
+
+  it.each(["p1", "p2", null])("queues once without captions for client %s; skip and reload leave no mark", viewer => {
+    vi.useFakeTimers();
+    client.player = viewer;
+    const view = stageWith(entry(40, [rally, shred]));
+    expect(run()?.recipe.mark).toBe("icon");
+    expect(view.queryByRole("status")).toBeNull();
+    expect(view.queryByRole("heading")).toBeNull();
+    const first = run();
+    feedRef.current = { ...feedRef.current! };
+    view.rerender(<KeyMomentStage />);
+    expect(run()).toBe(first);
+    fireEvent.click(view.getByRole("button", { name: "Skip" }));
+    expect(run()).toMatchObject({ recipe: { mark: "sundered" }, victim: { color: "blue" }, lost: { destroyer: 1 } });
+    view.unmount();
+    render(<KeyMomentStage />);
+    act(() => { vi.advanceTimersByTime(10000); });
+    expect(run()).toBeNull();
+    expect(useDiceGate.getState().scene).toBe(false);
+  });
+
+  it("undo clears the playing and queued marks and redo does not start them again", () => {
+    const view = stageWith(entry(42, [rally, shred]));
+    expect(run()?.recipe.mark).toBe("icon");
+    for (const current_seq of [41, 42]) {
+      feedRef.current = { ...feedRef.current!, current_seq };
+      view.rerender(<KeyMomentStage />);
+      expect(run()).toBeNull();
+      expect(useDiceGate.getState().scene).toBe(false);
+    }
+  });
+
+  it("parks behind combat; a reduced mark takes neither the gate nor Skip", () => {
+    vi.useFakeTimers();
+    client.reduced = true;
+    gameRef.current = { activeCombat: {} };
+    const view = stageWith(entry(44, [shred]));
+    expect(run()).toBeNull();
+    gameRef.current = {};
+    view.rerender(<KeyMomentStage />);
+    expect(run()?.recipe.mark).toBe("sundered");
+    expect(view.queryByRole("button", { name: "Skip" })).toBeNull();
+    expect(useDiceGate.getState().scene).toBe(false);
+    act(() => { vi.advanceTimersByTime(1200); });
+    expect(run()).toBeNull();
+  });
+
+  it.each(["payment", "research", "both"])("Visionaria waits for the choice and plays only %s", outcome => {
+    vi.useFakeTimers();
+    feedRef.current!.players.p1 = player("deepwrought", "red");
+    gameRef.current = { pendingOffers: [{ label: "Visionaria Select: research", playerId: "p2" }] };
+    const view = stageWith(paid);
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(run()).toBeNull();
+    expect(useDiceGate.getState().scene).toBe(false);
+    gameRef.current = {};
+    const answer = entry(42, [
+      ...(outcome === "payment" ? [] : [fact({ type: "tech", player_id: "p2", value: "nm" })]),
+      ...(outcome === "both" ? [{ ...select, player_id: "p1", detail: "also gains Neural Motivator" }] : []),
+    ]);
+    feedRef.current = { ...feedRef.current!, entries: [paid, answer], current_seq: 42 };
+    view.rerender(<KeyMomentStage />);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(run()).toMatchObject({ recipe: { mark: "visionaria" }, faction: "deepwrought", color: "red",
+      victim: { faction: "sol" }, detail: outcome, areas: [{ position: "103" }] });
+    act(() => { vi.advanceTimersByTime(5300); });
+    expect(run()).toBeNull();
+  });
 });
 
 describe("key moment as a blocking scene (T-0521)", () => {
@@ -169,11 +275,7 @@ describe("key moment as a blocking scene (T-0521)", () => {
   });
 
   it("an obsidian scene keeps the marker through leaving into the board phase (attempt 2)", () => {
-    // The Seethe trajectory (`on` -> `leaving` -> `board`, no portrait stage of its own)
-    // shares this path: the detector emits no seethe moment today
-    // (`firmamentFx.test.ts`), but the switch branch that handled it returned `null`
-    // between `on` and `board`, dropping the marker for the leaving beat. The orchestra
-    // walks the same phases, so the marker is asserted at every step.
+    // The Orchestra's portrait, leaving beat and board effect share the marker.
     vi.useFakeTimers();
     stageWith(
       entry(41, [fact({ type: "obsidian_fx", player_id: "p1", value: "104", detail: "obsidian_orchestra" })]),

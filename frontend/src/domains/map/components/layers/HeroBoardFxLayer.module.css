@@ -4,6 +4,52 @@
  * Całość jest delikatna: wchodzi i gaśnie sama, „Skip” w KeyMomentStage ją zdejmuje.
  */
 .layer {
+  /* Illustration pigments shared by SVG paint servers and their moving marks. */
+  --shell-jade: 22 58 50;
+  --shell-inlay: 239 207 134;
+  --shell-scale: 101 185 154;
+  --shell-tip: 172 215 140;
+  --shell-seam: 17 57 47;
+  --shell-well: 8 29 32;
+  --shell-rim: 233 201 135;
+  --shell-glint: 195 233 177;
+  --shell-mid: 65 157 117;
+  --shell-deep: 9 44 48;
+  --shell-edge: 179 131 77;
+  --shell-edge-lit: 240 217 152;
+  --shell-ring: 249 228 166;
+  --gill-edge: 119 246 237;
+  --gill-vein: 17 69 90;
+  --gill-root: 13 54 72;
+  --gill-mid: 8 158 173;
+  --gill-tip: 210 255 245;
+  --tank-foam: 190 255 251;
+  --tank-frame: 8 41 56;
+  --tank-rim: 235 207 150;
+  --tank-lens: 181 255 246;
+  --tank-rivet: 25 73 96;
+  --tank-surface: 38 150 172;
+  --tank-mid: 14 82 105;
+  --tank-deep: 3 14 34;
+  --tank-glass: 4 20 35;
+  --tank-glass-edge: 135 207 207;
+  --tank-metal: 20 49 68;
+  --tank-band: 170 135 88;
+  --tank-slot: 8 37 53;
+  --tank-plate: 16 60 88;
+  --tank-before: 126 212 219;
+  --tank-after: 178 255 255;
+  --wing-ridge: 149 111 184;
+  --wing-mid: 57 35 89;
+  --wing-deep: 13 8 31;
+  --wing-fold: 92 57 125;
+  --wing-vein: 146 119 182;
+  --wing-bone: 225 199 255;
+  --wing-cowl: 9 4 23;
+  --wing-edge: 197 165 255;
+  --chart-line: 173 142 249;
+  --chart-star: 255 245 219;
+  --chart-glow: 191 139 255;
   position: absolute;
   left: 0;
   top: 0;
@@ -455,7 +501,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .layer:has([data-mark="benediction"], [data-mark="memoria"], [data-sig]) {
+  .layer:has([data-mark="benediction"], [data-mark="memoria"], [data-sig], [data-faction-fx],
+    [data-mark="carapace"], [data-mark="labtank"], [data-explore], [data-frontier]) {
     animation: none;
   }
 

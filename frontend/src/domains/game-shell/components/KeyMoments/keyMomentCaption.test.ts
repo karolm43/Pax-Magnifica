@@ -3,7 +3,7 @@
  * KeyMomentStage strings. Table-driven over EVERY kind and variant — hero,
  * custodians, fracture (roll / Al'raith), breakthrough, converter, wormhole
  * (token placed / token moved / unit-carried), tether (placed / moved),
- * tide (with card / coexistence) / dive, icon, ralnel (both fx), obsidian
+ * tide (with card / coexistence) / dive, ralnel (both fx), obsidian
  * (base / 1 puppet / many puppets), crimson (every fx, incl. breachopen
  * active — the ignite line — and inactive) and signature. Display names are
  * injected stubs; the words under test are the helper's own.
@@ -154,14 +154,8 @@ const CASES: Case[] = [
     },
   },
   {
-    name: "icon",
-    moment: { kind: "icon", seq: 1, player: "p1", from: "1", to: "2" },
-    names: NAMES,
-    expected: { eyebrow: "The Icon", title: "The fleet rallies", detail: "Ann" },
-  },
-  {
     name: "crimson breachopen active (the ignite line, HEAD's `placed`)",
-    moment: { kind: "crimson", seq: 1, player: "p1", fx: "breachopen", position: "205", to: null, side: "active", count: 1 },
+    moment: { kind: "crimson", seq: 1, player: "p1", fx: "breachopen", position: "205", side: "active", count: 1 },
     expected: {
       eyebrow: "Breach",
       title: "A breach opens",
@@ -170,7 +164,7 @@ const CASES: Case[] = [
   },
   {
     name: "crimson breachopen inactive",
-    moment: { kind: "crimson", seq: 1, player: "p1", fx: "breachopen", position: "205", to: null, side: "inactive", count: 1 },
+    moment: { kind: "crimson", seq: 1, player: "p1", fx: "breachopen", position: "205", side: "inactive", count: 1 },
     expected: {
       eyebrow: "Breach",
       title: "A breach opens",
@@ -179,7 +173,7 @@ const CASES: Case[] = [
   },
   {
     name: "crimson breachopen side unknown (null reads inactive)",
-    moment: { kind: "crimson", seq: 1, player: "p1", fx: "breachopen", position: "205", to: null, side: null, count: 1 },
+    moment: { kind: "crimson", seq: 1, player: "p1", fx: "breachopen", position: "205", side: null, count: 1 },
     expected: {
       eyebrow: "Breach",
       title: "A breach opens",
@@ -188,7 +182,7 @@ const CASES: Case[] = [
   },
   {
     name: "crimson breachignite",
-    moment: { kind: "crimson", seq: 1, player: "p1", fx: "breachignite", position: "205", to: null, side: "active", count: 1 },
+    moment: { kind: "crimson", seq: 1, player: "p1", fx: "breachignite", position: "205", side: "active", count: 1 },
     expected: {
       eyebrow: "Incursion",
       title: "The breach is active",
@@ -197,7 +191,7 @@ const CASES: Case[] = [
   },
   {
     name: "crimson breachquiet",
-    moment: { kind: "crimson", seq: 1, player: "p1", fx: "breachquiet", position: "205", to: null, side: "inactive", count: 1 },
+    moment: { kind: "crimson", seq: 1, player: "p1", fx: "breachquiet", position: "205", side: "inactive", count: 1 },
     expected: {
       eyebrow: "Incursion",
       title: "The breach falls silent",
@@ -206,7 +200,7 @@ const CASES: Case[] = [
   },
   {
     name: "crimson breachseal",
-    moment: { kind: "crimson", seq: 1, player: "p1", fx: "breachseal", position: "205", to: null, side: null, count: 1 },
+    moment: { kind: "crimson", seq: 1, player: "p1", fx: "breachseal", position: "205", side: null, count: 1 },
     expected: {
       eyebrow: "Incursion",
       title: "The breach is sealed",
@@ -215,7 +209,7 @@ const CASES: Case[] = [
   },
   {
     name: "crimson sever",
-    moment: { kind: "crimson", seq: 1, player: "p1", fx: "sever", position: "205", to: null, side: null, count: 1 },
+    moment: { kind: "crimson", seq: 1, player: "p1", fx: "sever", position: "205", side: null, count: 1 },
     expected: {
       eyebrow: "Sever",
       title: "The wormholes are cut",
@@ -286,6 +280,25 @@ const CASES: Case[] = [
 ];
 
 describe("keyMomentCaption (T-0479 attempt 3: HEAD strings, byte-identical)", () => {
+  it.each([["sundered", "Sundered"], ["mirrorswap", "Ahk Ravin"]] as const)(
+    "does not credit the target of %s on the saga cover", (boardMark, title) => {
+      expect(keyMomentCaption({
+        kind: "signature", seq: 1, player: "p1", boardMark, ability: `moment:${boardMark}`,
+        positions: [], planets: [], units: [], victim: boardMark === "sundered" ? "p1" : null, lost: null,
+      }, NAMES)).toEqual({ eyebrow: "Signature ability", title, detail: "" });
+    },
+  );
+
+  it.each([
+    ["breakthroughs:deepwroughtbt", "Visionaria Select"],
+    ["technologies:parasite-obs", "Neural Parasite"],
+    ["technologies:subatomic", "Subatomic Splicer"],
+  ])("uses the component name on the saga cover for %s", (ability, title) => {
+    expect(keyMomentCaption({
+      kind: "signature", seq: 1, player: "p1", ability, positions: [], planets: [], units: [], victim: null, lost: null,
+    }).title).toContain(title);
+  });
+
   it.each(CASES)("$name", ({ moment, names, expected }) => {
     expect(keyMomentCaption(moment, names)).toEqual(expected);
   });

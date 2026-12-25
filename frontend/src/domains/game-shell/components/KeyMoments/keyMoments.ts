@@ -4,6 +4,10 @@
  * (momenty) i `PhaseSweep` (przejścia faz / „Your turn”).
  */
 import type { ActivityEntry } from "@/api/useBoardEditor";
+import type { EncoreMark } from "./heroBoardFx";
+import { getBreakthroughData } from "@/entities/lookup/breakthroughs";
+import { getLeaderById } from "@/entities/lookup/leaders";
+import { getTechData } from "@/entities/lookup/tech";
 import { isCreussWormholeToken } from "@/entities/lookup/wormholeTokens";
 import { PWS2_SUPERNOVA, signatureRecipe } from "./signatureFx";
 
@@ -11,7 +15,7 @@ import { PWS2_SUPERNOVA, signatureRecipe } from "./signatureFx";
  * The units one signature note says were placed (RULES.md 64.5): base types with counts. `planet`
  * = the planet of that note, `null` for a note about the whole system (Star Forge, Orbital Drop).
  */
-export type SignatureUnits = { planet: string | null; units: Record<string, number> };
+export type SignatureUnits = { position?: string; planet: string | null; units: Record<string, number> };
 
 /** Al'raith Ix Ianovar, the Cabal breakthrough that opens The Fracture without a roll (T-0147). */
 export const ALRAITH = "cabalbt";
@@ -108,19 +112,9 @@ export type KeyMoment =
     }
   /** Eanautic returns to its home system (RULES.md 62.26). */
   | { kind: "dive"; seq: number; player: string | null; from: string; to: string }
-  /** The Icon: the produced ships (types/counts) rally from `from` to `to` (RULES.md 62.27). */
-  | {
-      kind: "icon";
-      seq: number;
-      player: string | null;
-      from: string;
-      to: string;
-      units?: Record<string, number> | null;
-    }
   /**
    * Crimson Rebellion (RULES.md 62.28): a breach placed / flipped / removed (`side` = the side it
-   * shows now, or showed when it was removed), Ahk Ravin's swap (`to` = the second system), units
-   * destroyed in Ahk Creuxx (`count`), the sever token.
+   * shows now, or showed when it was removed), or the sever token.
    */
   | {
       kind: "crimson";
@@ -128,13 +122,8 @@ export type KeyMoment =
       player: string | null;
       fx: CrimsonFx;
       position: string;
-      to: string | null;
       side: "active" | "inactive" | null;
       count: number;
-      /** Sundered: base types with counts of the intruders destroyed (RULES.md 64.5). */
-      lost?: Record<string, number> | null;
-      /** Ahk Ravin's swap: the two ships that traded places. */
-      units?: Record<string, number> | null;
     }
   /**
    * Ral Nel Consortium (RULES.md 62.29): Survival Instinct ships flying in (`from` = the adjacent
@@ -152,7 +141,7 @@ export type KeyMoment =
   /**
    * The Obsidian (RULES.md 62.30): The Blade's Orchestra over the flipped home (`position`) with
    * marionette strings to the puppeted players' homes (`puppets`; `replaced` = the home tile
-   * flipping 96a -> 96b), and Seethe burning a puppeted planet's system.
+   * flipping 96a -> 96b).
    */
   | {
       kind: "obsidian";
@@ -167,9 +156,6 @@ export type KeyMoment =
       to?: string;
       /** Orchestra only: how many plot cards turned face up (`plot_revealed` facts); absent = none. */
       plots?: number;
-      /** Seethe: the burnt planet and the units that vanished (RULES.md 62.30/64.5). */
-      planet?: string;
-      units?: Record<string, number>;
     }
   /**
    * Faction signature (RULES.md 64.5): a public `ability_used` note whose component has a
@@ -183,6 +169,10 @@ export type KeyMoment =
    */
   | {
       kind: "signature";
+      /** A specific public outcome, not the generic note for using the component. */
+      boardMark?: EncoreMark;
+      /** Visionaria's payment and optional research are two commits of one event. */
+      paymentSeq?: number;
       hitShip?: string;
       detail?: string;
       sourcePosition?: string;
@@ -263,7 +253,7 @@ export type HeroArea = {
 export type IsHero = (leaderId: string) => boolean;
 
 /** Kontekst wpisu dla tabeli handlerów. */
-type MomentContext = { isHero: IsHero };
+type MomentContext = { isHero: IsHero; history: readonly ActivityEntry[]; archive?: string };
 
 type MomentHandler = (entry: ActivityEntry, ctx: MomentContext) => KeyMoment[];
 
@@ -282,6 +272,7 @@ const MOMENT_HANDLERS: MomentHandler[] = [
   crimsonMoments,
   ralnelMoments,
   obsidianMoments,
+  resolvedBoardMoments,
   signatureMoments,
   supernovaMoments,
 ];
@@ -290,8 +281,10 @@ const MOMENT_HANDLERS: MomentHandler[] = [
 const GOD_MODE_HANDLERS: MomentHandler[] = [fractureMoments];
 
 /** Momenty jednego NOWEGO wpisu feedu (kolejność = kolejność animacji). */
-export function momentsForEntry(entry: ActivityEntry, isHero: IsHero): KeyMoment[] {
-  const ctx: MomentContext = { isHero };
+export function momentsForEntry(
+  entry: ActivityEntry, isHero: IsHero, history: readonly ActivityEntry[] = [], archive?: string,
+): KeyMoment[] {
+  const ctx: MomentContext = { isHero, history, archive };
   const handlers =
     entry.activity.kind === "godmode" ? GOD_MODE_HANDLERS : MOMENT_HANDLERS;
   const out = handlers.flatMap((handler) => handler(entry, ctx));
@@ -537,6 +530,121 @@ function deepwroughtMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
   return out;
 }
 
+type BoardMoment = Extract<KeyMoment, { kind: "signature" }>;
+
+// Skip-grant is silent. A normal production step can never prove a rebuild.
+// Only consume the uninterrupted run of grants and orders inside this space combat.
+function splicerOrders(a: ActivityEntry["activity"], history: readonly ActivityEntry[]) {
+  if (a.action !== "tactical.produce" || a.step !== "SPACE_COMBAT") return [];
+  const grants: { player: string; dock: string; ship: string }[] = [];
+  const orders = [a];
+  for (let i = history.length - 1; i >= 0; i--) {
+    const prev = history[i].activity;
+    if (prev.kind === "godmode" || prev.round !== a.round || prev.phase !== a.phase ||
+        prev.turn_player !== a.turn_player || prev.step !== a.step) break;
+    if (prev.action === "tactical.produce") {
+      if (grants.length) break;
+      orders.unshift(prev);
+      continue;
+    }
+    const offers = prev.facts.flatMap(f => {
+      if (f.type !== "ability_used" || f.value !== "technologies:subatomic" || !f.position || !f.player_id) return [];
+      const ship = /^produces a (\w+) at the home dock$/.exec(f.detail ?? "")?.[1];
+      return ship ? [{ player: f.player_id, dock: f.position, ship }] : [];
+    });
+    if (!offers.length) break;
+    grants.unshift(...offers);
+  }
+  const rebuilt = [];
+  for (const order of orders) {
+    for (const f of order.facts) {
+      if (f.type !== "units" || !f.delta || f.delta < 0) continue;
+      // One grant note can cover a whole stack of identical losses.
+      const i = grants.findIndex(g => g.player === f.player_id && g.ship === f.value);
+      if (i < 0) continue;
+      const [grant] = grants.splice(i, 1);
+      if (order === a) rebuilt.push({ ...grant, count: f.delta });
+    }
+  }
+  return rebuilt;
+}
+
+/** Match outcomes, not announcements. In particular a generic note on accepting an
+ * offer, a plot reveal and the agent's accompanying use note are not extra runs. */
+function resolvedBoardMoments({ seq, activity: a }: ActivityEntry, { history, archive }: MomentContext): BoardMoment[] {
+  const out: BoardMoment[] = [];
+  function add(boardMark: EncoreMark, player: string, positions: string[], data: Partial<BoardMoment>) {
+    out.push({
+      kind: "signature", ability: `moment:${boardMark}`, boardMark, player, positions, seq,
+      planets: [], units: [], victim: null, lost: null, ...data,
+    });
+  }
+  const previous = history.at(-1);
+  const prior = previous?.activity;
+  const before = prior && prior.kind !== "godmode" && prior.round === a.round &&
+    prior.phase === a.phase && prior.turn_player === a.turn_player ? prior.facts : [];
+  for (const f of a.facts) {
+    const player = f.player_id;
+    if (!player) continue;
+    const planet = f.planet ?? null;
+    const units = f.units ? [{ planet, units: f.units }] : [];
+    if (f.type === "sundered" && f.position) {
+      const fleet = out.find(m => m.boardMark === "sundered" && m.victim === player && m.positions[0] === f.position);
+      const lost = fleet?.lost ?? {};
+      for (const [unit, count] of Object.entries(f.units ?? {})) lost[unit] = (lost[unit] ?? 0) + count;
+      if (!fleet) add("sundered", player, [f.position], { victim: player, lost });
+    } else if ((f.type === "icon_rally" || f.type === "crimson_swap") && f.value && f.detail) {
+      add(f.type === "icon_rally" ? "icon" : "mirrorswap", player, [f.value, f.detail], { units });
+    } else if (f.type === "obsidian_fx" && f.detail === "obsidian_seethe" && f.value) {
+      add("seethe", player, [f.value], { units, planets: planet ? [planet] : [] });
+    } else if (f.type === "ability_used" && f.value === "technologies:parasite-obs" && f.position && f.lost) {
+      // An explicit {} is a survivor (X-89), not an invitation to show a kill.
+      add("parasite", player, [f.position], {
+        ability: f.value, planets: planet ? [planet] : [], victim: f.victim ?? null, lost: f.lost,
+      });
+    } else if (f.type === "ability_used" && f.value === "technologies:nanomachines" && f.detail) {
+      if (f.detail.startsWith("places 1 PDS on ") && f.position) {
+        add("nanomachines", player, [f.position], {
+          ability: f.value, detail: f.detail, planets: planet ? [planet] : [], units: [{ planet, units: { pds: 1 } }],
+        });
+      } else if (/^repairs [1-9]/.test(f.detail)) {
+        const repairs = a.facts.flatMap(r =>
+          r.type === "repaired" && r.player_id === player && r.position && r.value && r.delta && r.delta > 0
+            ? [{ position: r.position, planet: r.detail === "space" ? null : r.detail, units: { [r.value]: r.delta } }]
+            : []);
+        if (repairs.length) add("nanomachines", player, [...new Set(repairs.map(r => r.position))], {
+          ability: f.value, detail: "repair", units: repairs,
+        });
+      } else if (f.detail === "discards 1 action card and draws 1") {
+        add("nanomachines", player, [], { ability: f.value, detail: "cards" });
+      }
+    }
+  }
+  for (const { player, dock, ship, count } of splicerOrders(a, history)) {
+    add("subatomic", player, [dock], {
+      ability: "technologies:subatomic", units: [{ planet: null, units: { [ship]: count } }],
+    });
+  }
+  // A participant can pay without gaining a technology; the archive can already
+  // have it. Only an explicit "also gains" note gives the archive its own plate.
+  const select = "breakthroughs:deepwroughtbt";
+  const copy = a.facts.find(f => f.type === "ability_used" && f.value === select && f.detail?.startsWith("also gains "));
+  for (const payment of [...before, ...a.facts]) {
+    if (payment.type !== "ability_used" || payment.value !== select || !payment.detail?.startsWith("spends ") ||
+        !payment.position || !payment.player_id) continue;
+    const here = a.facts.includes(payment);
+    const research = a.facts.some(f => f.type === "tech" && f.player_id === payment.player_id && f.value);
+    if (!here && !research && !copy) continue;
+    const owner = copy?.player_id ?? archive ?? a.turn_player;
+    if (!owner) continue;
+    add("visionaria", owner, [payment.position], {
+      ability: select, victim: payment.player_id, detail: copy ? "both" : research ? "research" : "payment",
+      paymentSeq: here ? seq : previous?.seq,
+    });
+  }
+  return out;
+}
+
 /**
  * Faction signature moments (RULES.md 64.5): a PUBLIC `ability_used` note whose component has a
  * recipe in `SIGNATURE_FX`. Hero notes are skipped (the hero scene owns them), and several notes
@@ -676,7 +784,7 @@ function crimsonMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
   const swapped = a.facts.some((f) => f.type === "tile_replaced");
   const out: KeyMoment[] = [];
   for (const f of a.facts) {
-    const base = { kind: "crimson" as const, seq, player: f.player_id ?? a.actor_id, to: null, side: null };
+    const base = { kind: "crimson" as const, seq, player: f.player_id ?? a.actor_id, side: null };
     const count = f.delta ?? 1;
     const position = f.position;
     if (!position) continue;
@@ -716,7 +824,7 @@ function ralnelMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
 
 /**
  * Board moments of the Obsidian (RULES.md 62.30): one Blade's Orchestra per entry (the flipped home
- * + the puppeted homes, the home tile flip as `replaced`) and one Seethe per burnt system.
+ * + the puppeted homes, the home tile flip as `replaced`). Seethe is a resolved board event.
  */
 function obsidianMoments({ seq, activity: a }: ActivityEntry): KeyMoment[] {
   const fx = a.facts.filter((f) => f.type === "obsidian_fx" && f.value);
@@ -862,14 +970,12 @@ export function phaseNotice(
   return label ? `${label} begins` : null;
 }
 
-/**
- * The words of a moment's caption (T-0479 attempt 2): the ONE source for the
- * eyebrow / title / detail strings both the `KeyMomentStage` scenes and
- * captions and the home saga cover's beats show. Pure — display names are
- * injected through `KeyMomentCaptionNames` (planet / leader / breakthrough /
- * wormhole name lookups live with the callers, as they already did), so this
- * file gains no data imports. Strings are the stage's originals, unchanged.
- */
+/** For these marks `player` identifies the affected fleet, not the Crimson actor. */
+export function isCrimsonTargetMoment(moment: KeyMoment): boolean {
+  return moment.kind === "signature" && (moment.boardMark === "sundered" || moment.boardMark === "mirrorswap");
+}
+
+/** Shared by the saga cover and captioned stage scenes. Wordless board marks use it only in the saga. */
 export type KeyMomentCaption = { eyebrow: string; title: string; detail: string };
 
 /** Display-name resolvers for {@link keyMomentCaption}; every field is optional. */
@@ -913,7 +1019,7 @@ const RALNEL_CAPTIONS: Record<RalNelFx, { eyebrow: string; title: string; text: 
   },
 };
 
-/** The eyebrow / title / detail of one key moment (see the file header's caption note above). */
+/** The eyebrow / title / detail of one key moment. */
 export function keyMomentCaption(
   moment: KeyMoment,
   names: KeyMomentCaptionNames = {},
@@ -980,8 +1086,6 @@ export function keyMomentCaption(
         title: "Returns home",
         detail: "The mech and its infantry dive back to their home system",
       };
-    case "icon":
-      return { eyebrow: "The Icon", title: "The fleet rallies", detail: owner };
     case "crimson": {
       const caption = CRIMSON_CAPTIONS[moment.fx];
       // A breach that OPENED already active reads with the ignite line (the stage's
@@ -1008,10 +1112,15 @@ export function keyMomentCaption(
     }
     case "signature": {
       const tail = moment.ability.split(":").pop() ?? moment.ability;
+      const name = moment.boardMark === "icon" ? getBreakthroughData("bastionbt")?.name
+        : moment.boardMark === "mirrorswap" ? getLeaderById("crimsonagent")?.name
+        : moment.ability.startsWith("technologies:") ? getTechData(tail)?.name
+        : moment.ability.startsWith("breakthroughs:") ? getBreakthroughData(tail)?.name
+        : undefined;
       return {
         eyebrow: "Signature ability",
-        title: tail.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-        detail: owner,
+        title: name ?? tail.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+        detail: isCrimsonTargetMoment(moment) ? "" : owner,
       };
     }
   }

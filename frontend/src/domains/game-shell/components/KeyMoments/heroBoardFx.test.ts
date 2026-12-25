@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Tile } from "@/entities/game/types";
+import { planets } from "@/entities/data/planets";
 import { getUnitSprite } from "@/shared/ui/Unit/unitSprites";
 import {
+  ENCORE_BOARD_FX,
   HERO_BOARD_FX,
   TOKEN_BOARD_FX,
   coversForQueue,
@@ -37,6 +39,14 @@ const tiles = [
   tile("102", "28", {}, { arborec: ["gf"] }),
   tile("103", "29", { arborec: ["cv"] }),
 ];
+
+it("Visionaria adds the archive home before the single payer address", () => {
+  const home = planets.find(p => p.factionHomeworld === "deepwrought" && p.tileId)!.tileId!;
+  const board = [tile("103", "29", { deepwrought: ["cv"] }), tile("102", home, {})];
+  expect(fxTargets(ENCORE_BOARD_FX.visionaria, board, {
+    faction: "deepwrought", color: "red", areas: [{ position: "103", self: true, kind: "gain" }],
+  }, null)).toEqual(["102", "103"]);
+});
 
 describe("ship shadows", () => {
   it("every shadow names a ship that has a sprite", () => {

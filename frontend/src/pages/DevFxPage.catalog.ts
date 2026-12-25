@@ -6,6 +6,7 @@
 import {
   CRIMSON_BOARD_FX,
   DIVE_BOARD_FX,
+  ENCORE_BOARD_FX,
   HERO_BOARD_FX,
   OBSIDIAN_BOARD_FX,
   RALNEL_BOARD_FX,
@@ -232,7 +233,9 @@ const HERO_PLACE: Record<string, Placement> = {
   // Xxekir Grom places up to 4 PDS/mechs; the excerpt stage has two planets (`?units=` rerolls
   // the split, `?units` is planet:count for a hero that places units).
   "xxchahero-te": {
-    areas: at("gain", SPOT.stage, SPOT.home),
+    scene: { resolution: "defense" },
+    areas: at("gain", SPOT.stage),
+    focus: [SPOT.stage],
     planets: ["arinam", "meer"],
     heroUnits: { arinam: 2, meer: 2 },
   },
@@ -248,7 +251,7 @@ const HERO_PLACE: Record<string, Placement> = {
     heroUnits: { arinam: 1, mr: 2 },
   },
   // Genetic Memory: a typical mid-game swap of four technologies (one card each in the tank).
-  jolnarhero: { heroTechs: 4 },
+  jolnarhero: { heroTechs: 4, focus: [SPOT.home] },
   l1z1xhero: {
     areas: at("gain", SPOT.stage),
     heroShips: { flagship: 1, dreadnought: 2 },
@@ -382,7 +385,7 @@ function heroEntries(): FxEntry[] {
         heroTechs: place.heroTechs,
         replaced: place.replaced,
       },
-      focus: key === "mahacthero" ? [SPOT.wormhole, SPOT.stage] : [],
+      focus: place.focus ?? (key === "mahacthero" ? [SPOT.wormhole, SPOT.stage] : []),
     };
   });
 }
@@ -474,7 +477,47 @@ const OBSIDIAN_PLACE: Record<string, Placement> = {
 
 function momentEntries(): FxEntry[] {
   const planet = getPlanetsByTileId("37")[0]?.id ?? "";
+  const sol = { faction: "sol", color: RIVAL_COLOR };
   return [
+    momentEntry({
+      key: "icon", ...componentOf("breakthroughs:bastionbt"), recipe: ENCORE_BOARD_FX.icon,
+      areas: at("gain", SPOT.home, SPOT.mecatol), scene: { resolution: "icon" },
+      units: [{ planet: null, units: { dreadnought: 1, destroyer: 2 } }],
+    }),
+    momentEntry({
+      key: "mirrorswap", ...componentOf("leaders:crimsonagent"), recipe: ENCORE_BOARD_FX.mirrorswap,
+      areas: at("gain", SPOT.home, SPOT.asteroids), scene: { resolution: "swap" },
+      units: [{ planet: null, units: { dreadnought: 1, destroyer: 1 } }],
+    }),
+    momentEntry({
+      key: "sundered", ...componentOf("abilities:sundered"), recipe: ENCORE_BOARD_FX.sundered,
+      focus: [SPOT.home, SPOT.stage],
+      areas: at("gain", SPOT.home), victim: sol, lost: { cruiser: 1, dreadnought: 1, destroyer: 1 },
+    }),
+    momentEntry({
+      kind: "signature", key: "technologies:subatomic", ...componentOf("technologies:subatomic"),
+      recipe: ENCORE_BOARD_FX.subatomic, areas: at("gain", SPOT.home),
+      units: [{ planet: null, units: { dreadnought: 1 } }],
+    }),
+    momentEntry({
+      kind: "signature", key: "technologies:parasite-obs", ...componentOf("technologies:parasite-obs"),
+      recipe: ENCORE_BOARD_FX.parasite, planets: ["meer"], victim: sol, lost: { infantry: 1 },
+      scene: { resolution: "parasite" },
+    }),
+    momentEntry({
+      key: "seethe", faction: "firmament", name: "Seethe", recipe: ENCORE_BOARD_FX.seethe,
+      planets: ["meer"], units: [{ planet: "meer", units: { infantry: 2, pds: 1 } }],
+      scene: { resolution: "seethe" },
+    }),
+    momentEntry({
+      kind: "signature", key: "technologies:nanomachines", ...componentOf("technologies:nanomachines"),
+      recipe: ENCORE_BOARD_FX.nanomachines, areas: at("gain", SPOT.mecatol), planets: ["mr"],
+      units: [{ planet: "mr", units: { pds: 1 } }], scene: { resolution: "nano" },
+    }),
+    momentEntry({
+      kind: "signature", key: "breakthroughs:deepwroughtbt", ...componentOf("breakthroughs:deepwroughtbt"),
+      recipe: ENCORE_BOARD_FX.visionaria, areas: at("gain", SPOT.rivalHome), victim: sol,
+    }),
     ...Object.entries(TOKEN_BOARD_FX).map(([key, recipe]) =>
       momentEntry({
         key,
