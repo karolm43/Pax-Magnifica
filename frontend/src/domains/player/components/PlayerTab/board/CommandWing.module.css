@@ -6,10 +6,6 @@
   gap: 10px;
   height: 100%;
   min-width: 0;
-  padding: 12px;
-  overflow: hidden;
-  border-radius: 10px;
-  background: var(--ds-rail);
 }
 
 .mat {
@@ -24,7 +20,7 @@
 .matBg {
   position: absolute;
   inset: 0;
-  background: var(--ds-field);
+  background: radial-gradient(circle, color-mix(in oklab, var(--void) 55%, var(--pc)), color-mix(in oklab, var(--void) 88%, var(--pc)));
   clip-path: polygon(26.42% 3.24%, 73.58% 3.24%, 97.17% 50%, 73.58% 96.76%, 26.42% 96.76%, 2.83% 50%);
 }
 
@@ -37,14 +33,14 @@
 }
 
 .field {
-  fill: var(--box);
-  stroke: var(--ds-h22);
+  fill: color-mix(in srgb, var(--void) 60%, transparent);
+  stroke: color-mix(in srgb, var(--pc-line) 45%, transparent);
   stroke-width: 0.6;
 }
 
 .inner {
-  fill: var(--ds-h10);
-  stroke: var(--ds-h35);
+  fill: color-mix(in srgb, var(--pc) 24%, transparent);
+  stroke: var(--pc-line);
   stroke-width: 0.9;
 }
 
@@ -61,15 +57,15 @@
 
 .frame {
   fill: none;
-  stroke: color-mix(in oklab, var(--ds-rail) 62%, var(--ds-ink-lo));
+  stroke: color-mix(in oklab, var(--void) 45%, var(--steel));
   stroke-width: 3;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .hub {
-  fill: color-mix(in oklab, var(--ds-rail) 62%, var(--ds-ink-lo));
-  stroke: var(--ds-field);
+  fill: color-mix(in oklab, var(--void) 45%, var(--steel));
+  stroke: var(--void);
   stroke-width: 1;
 }
 
@@ -101,7 +97,7 @@
   line-height: 1.25;
   color: var(--ds-ink);
   /* The name crosses the edge of a narrow triangle: a halo keeps the line off the letters. */
-  text-shadow: 0 0 3px var(--ds-field), 0 0 3px var(--ds-field), 0 0 5px var(--ds-field), 0 0 5px var(--ds-field);
+  text-shadow: 0 0 3px var(--void), 0 0 3px var(--void), 0 0 5px var(--void), 0 0 5px var(--void);
 }
 
 .pool[data-kind="reinf"] .label {
@@ -189,10 +185,12 @@
 
 .shelf {
   display: grid;
+  --cut: 10px;
+  --line: color-mix(in oklab, var(--fa) 55%, var(--steel));
+  --fill: var(--glass);
+  composes: plate from "./Plate.module.css";
   gap: 4px;
-  padding: 6px 8px 8px;
-  border-radius: 6px;
-  background: var(--box);
+  padding: 8px 12px 10px;
 }
 
 .shelfLabel {

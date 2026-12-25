@@ -4,7 +4,7 @@
  * `ProductionPanelBody.module.css`. The phone keeps the action-panel frame for a grant (`.grantBody`).
  *
  * It lies on --z-grant-window, below the battle's scene layer and the hand dock, so a production
- * granted by a card during combat never covers the battle (T-0569, T-0662). The reaction banner stays
+ * granted by a card during combat never covers the battle (T-0569, T-0662). A live reaction stays
  * above both. Guarded by styles/zIndexVariables.test.ts.
  */
 .overlay[data-grant-window] {
@@ -55,7 +55,7 @@
 /* "Open production" sits in the shared pill tray over the hand dock (PillTray.tsx, T-0457) and
  * is never dragged out of it, so its layer is the tray's (--z-minimized-pill): above the battle
  * window and a granted production (a hidden grant leaves only this pill to reopen it), below
- * modals and the reaction banner. Guarded by styles/zIndexVariables.test.ts. */
+ * modals and a live reaction. Guarded by styles/zIndexVariables.test.ts. */
 .returnPill {
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5);
 }

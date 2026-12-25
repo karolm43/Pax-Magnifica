@@ -1,6 +1,6 @@
-/* A unit box of the faction sheet: a plate with the name and the live count in the
-   head, the silhouette with its build chip on the left, the text flowing around it, the stat bar
-   on the floor and the UPGRADE strip on the right edge. */
+/* A unit box of the faction sheet: dark glass in a steel line (Plate.module.css), the name on its own plate with the
+   live count beside it, the silhouette glowing in the player's colour, the stats in their own cells on the floor and
+   the UPGRADE strip on the right edge. A box without rules text gives the room to the ship. */
 .slot {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -9,16 +9,17 @@
 }
 
 .box {
-  position: relative;
+  --cut: 11px;
+  --line: var(--steel);
+  --fill:
+    radial-gradient(70% 90% at 22% 48%, color-mix(in srgb, var(--pc) 26%, transparent), transparent 74%),
+    var(--glass);
+  composes: plate from "./Plate.module.css";
   display: flex;
   min-width: 0;
-  overflow: hidden;
   color: var(--ds-ink-hi);
   text-align: left;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: var(--box);
-  transition: border-color var(--ds-dur-fast), filter var(--ds-dur-fast);
+  transition: filter var(--ds-dur-fast);
 }
 
 /* The whole box is this one button; only the chip lies above it. */
@@ -41,12 +42,20 @@
   filter: brightness(1.15);
 }
 
+/* Upgraded: the line itself is in the player's colour, and stronger. */
 .box[data-upgraded] {
-  border-color: color-mix(in srgb, var(--pc) 75%, transparent);
+  --t: 2.5px;
+  --line: var(--pc-line);
 }
 
+/* Nobody has it yet: an empty, dashed-out place without the ship's light. */
 .unavailable {
-  opacity: 0.6;
+  --line: color-mix(in srgb, var(--steel) 45%, transparent);
+  --fill: color-mix(in srgb, var(--void) 78%, transparent);
+}
+
+.unavailable .name {
+  color: var(--ds-ink-lo);
 }
 
 .body {
@@ -55,28 +64,47 @@
   flex-direction: column;
   gap: 5px;
   min-width: 0;
-  padding: 0 8px 6px;
+  padding: 0 10px 0;
 }
 
 .head {
   display: flex;
   align-items: center;
   gap: 6px;
+  position: relative;
+  isolation: isolate;
   min-width: 0;
-  min-height: 27px;
-  margin: 0 -8px;
-  padding: 3px 8px;
+  min-height: 32px;
+  margin: 0 -10px;
+  padding: 4px 8px 5px 14px;
+}
+
+/* The name plate: a lighter slab with a slanted end; the count stands beside it. */
+.head::before,
+.head::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 48px 0 0;
+  background: var(--line, var(--steel));
+  clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+}
+
+.head::after {
+  inset: 0 49.5px 1.5px 0;
+  background: linear-gradient(90deg, color-mix(in oklab, var(--void) 62%, var(--fa)), color-mix(in oklab, var(--void) 86%, var(--fa)));
 }
 
 .title {
   flex: 1;
   min-width: 0;
+  padding-right: 16px;
 }
 
 .name {
   margin: 0;
   color: var(--ds-ink-hi);
-  font: 600 15px/1.25 var(--ds-font-text);
+  font: 600 16px/1.25 var(--ds-font-text);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -84,20 +112,23 @@
 .subtitle {
   display: block;
   font-size: 13px;
-  color: var(--ds-ink-lo);
+  line-height: 1.2;
+  color: var(--ds-ink);
 }
 
 /* Live count: a small "plastic" tag at the end of the head. */
 .count {
   flex: none;
-  padding: 0 5px;
-  font-size: var(--text-data);
+  min-width: 38px;
+  padding: 0;
+  text-align: center;
+  font-size: 13px;
   line-height: 18px;
   color: var(--ds-ink-lo);
 }
 
 .count b {
-  font-size: 13.5px;
+  font-size: 15px;
   color: var(--ds-ink-hi);
 }
 
@@ -123,22 +154,59 @@
 .art {
   display: grid;
   place-items: center;
-  height: 52px;
-  --unit-fit: 50px;
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--pc) 65%, transparent));
+  height: 64px;
+  --unit-fit: 62px;
+  filter: drop-shadow(0 0 2px var(--pc-line)) drop-shadow(0 0 9px var(--pc));
+}
+
+/* Small sprites are drawn larger than their own size, but a fighter stays smaller than a dreadnought. */
+.art :global(.unit-sprite) {
+  width: min(
+    var(--unit-sprite-width) * 1.7,
+    var(--unit-fit),
+    var(--unit-fit) * var(--unit-sprite-ratio, 1)
+  );
 }
 
 .box[data-variant="flagship"] .figure {
-  min-width: 78px;
+  min-width: 96px;
 }
 
 .box[data-variant="flagship"] .art {
-  height: 76px;
-  --unit-fit: 74px;
+  height: 100px;
+  --unit-fit: 96px;
+}
+
+/* Without rules text: the ship on the left, keywords and the chip beside it. */
+.box[data-roomy] .middle {
+  display: grid;
+  grid-template: "art kw" 1fr "art chip" auto / minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 2px 8px;
+  min-height: 92px;
+}
+
+.box[data-roomy] .figure {
+  display: contents;
+}
+
+.box[data-roomy] .art {
+  grid-area: art;
+  height: auto;
+  --unit-fit: 92px;
+}
+
+.box[data-roomy] .chip {
+  grid-area: chip;
+  justify-self: end;
+}
+
+.box[data-roomy] .keywords,
+.box[data-roomy] .locked {
+  grid-area: kw;
 }
 
 .unavailable .art {
-  filter: grayscale(1);
+  filter: grayscale(1) brightness(0.75);
 }
 
 /* Empty War Sun box: what unlocks it, in the sheet's rules face. */
@@ -224,11 +292,13 @@
   text-transform: uppercase;
 }
 
+/* The bar on the floor of the box: one dark cell per stat, in the player's colour. */
 .stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(min-content, 1fr));
   gap: 3px;
-  margin: 0;
+  margin: 0 -7px;
+  padding-bottom: 4px;
 }
 
 /* Every stat has its own column, like the printed bar: Move is always third. */
@@ -251,29 +321,32 @@
 .stat {
   display: grid;
   justify-items: center;
-  width: 100%;
-  max-width: 66px;
-  justify-self: center;
-  padding: 1px 0;
-  border-top: 1px solid var(--ds-h28);
+  padding: 2px 0 1px;
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%, 0 9px);
+  background:
+    linear-gradient(var(--pc-line), var(--pc-line)) top / 100% 1.5px no-repeat,
+    linear-gradient(180deg, color-mix(in oklab, var(--void) 22%, var(--pc-deep)), color-mix(in oklab, var(--void) 68%, var(--pc-deep)));
 }
 
 .stat dd {
   margin: 0;
-  font: 600 19px/1.2 var(--ds-font-text);
+  font: 400 22px/1.15 var(--ds-font-heading-gothic);
   font-variant-numeric: tabular-nums;
+  color: var(--ds-white);
+  text-shadow: 0 1px 3px var(--ds-black);
 }
 
 .stat dd i {
   font-family: var(--ds-font-text);
   font-size: var(--text-data);
   font-style: normal;
-  color: var(--ds-ink-lo);
+  color: var(--ds-ink-hi);
 }
 
 .stat dt {
   font-size: clamp(12px, 0.85cqi, 13px);
-  color: var(--ds-ink-lo);
+  color: var(--ds-ink-hi);
+  text-shadow: 0 1px 2px var(--ds-black);
 }
 
 .upgrade {
@@ -282,10 +355,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  width: 21px;
-  padding: 10px 0 4px;
-  background: var(--ds-h10);
+  gap: 4px;
+  width: 25px;
+  padding: 14px 0 12px;
+  border-left: 1.5px solid var(--line, var(--steel));
+  background: color-mix(in oklab, var(--void) 84%, var(--fa));
 }
 
 .upgrade span {
@@ -296,12 +370,12 @@
 }
 
 .upgrade img {
-  width: 14px;
-  height: 14px;
+  width: 17px;
+  height: 17px;
 }
 
 .upgrade[data-researched] {
-  background: color-mix(in srgb, var(--pc) 45%, var(--ds-rail));
+  background: linear-gradient(180deg, var(--pc-deep), color-mix(in oklab, var(--pc-deep) 70%, var(--void)));
 }
 
 .stasis {

@@ -7,7 +7,7 @@
  * offer blocks the flow. Quick reaction windows stay on.
  */
 import type { Page } from "@playwright/test";
-import { expect } from "./fixtures";
+import { expect, resetServer } from "./fixtures";
 
 const MAP_STRING =
   "110 72 77 26 27 34 50 69 76 31 35 37 78 62 75 67 38 65 0 28 79 0 48 64 0 44 29 0 25 47 0 39 49 0 41 40";
@@ -45,6 +45,7 @@ type RawState = {
 
 /** Builds the scenario board through the backend (one human Sol, one easy Hacan bot). */
 export async function createScenario(page: Page): Promise<void> {
+  await resetServer(page);
   const created = await page.request.post("/bot/game/new", {
     data: {
       players: [

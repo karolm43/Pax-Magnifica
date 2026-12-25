@@ -7,20 +7,19 @@ import { readyReactions } from "./reactionReady";
  * What the viewing player can play RIGHT NOW in an open reaction window (T-0423): ready
  * action cards and promissory notes from their own hand, plus their own faction components
  * reported usable now (`/bot/faction-component/available-now`). One row per playable thing,
- * labelled "Play <name>" for cards/notes and "Use <name>" for components - the banner turns
- * each row into a button next to Pass. Clicking a row runs the SAME opener as dragging the
- * card from the hand (`onPlayCard` -> `setPlayingCard`) or the faction-component modal
- * (`onUseComponent`); there is no second play path.
+ * labelled "Play <name>" for cards/notes and "Use <name>" for components - the reaction in the
+ * Decisions panel opens one of them at a time. Playing opens the SAME form as dragging the card
+ * from the hand (`onPlayCard`) or the faction-component modal (`onUseComponent`).
  *
  * Privacy: rows are built only from the viewer's own playability inputs, and components are
  * kept only when they belong to `viewerId`. Nothing here reads another seat's hand, so a
- * banner can never leak which cards somebody else holds (RULES.md 54.11).
+ * reaction can never leak which cards somebody else holds (RULES.md 54.11).
  */
 
 /**
  * A faction component usable now, as reported by `/bot/faction-component/available-now`.
  * This is the one shared shape: DecisionCenter's `AvailableNow` is this type (T-0423
- * attempt 2) — the banner rows and the "Available now" frames/chips describe the same rows.
+ * attempt 2) — the reaction and the "Available now" frames/chips describe the same rows.
  */
 export type ReactionComponent = {
   player_id: string;
@@ -37,7 +36,7 @@ export type ReactionComponent = {
 
 export type ReactionPlayableKind = "card" | "note" | "component";
 
-/** One named button in a reaction banner: "Play Sabotage", "Use Berekar Berekon", … */
+/** One playable thing in a reaction: "Play Sabotage", "Use Berekar Berekon", … */
 export type ReactionPlayableRow = {
   key: string;
   label: string;
@@ -45,7 +44,7 @@ export type ReactionPlayableRow = {
   kind: ReactionPlayableKind;
   /** Card/note id for `kind` "card"/"note" (the hand tab it lives on is in `tab`). */
   id: string;
-  /** Full catalogue text of the card/note/component (T-0886: the banner shows it unread). */
+  /** Full catalogue text of the card/note/component (T-0886: readable without a click). */
   text?: string;
   tab?: "actions" | "notes";
   /** The available-now row for `kind` "component" (opens its use modal). */
@@ -70,13 +69,13 @@ export type ReactionPlayablesInput = {
   /** Catalogue texts for `kind` "card"/"note" rows (T-0886); components carry their own. */
   textOfCard?: (cardId: string) => string | undefined;
   textOfNote?: (noteId: string) => string | undefined;
-  /** Same opener as dropping the card on the play zone. */
-  onPlayCard: (tab: "actions" | "notes", id: string) => void;
+  /** Same opener as dropping the card on the play zone; `seq` = its hold-rewind step. */
+  onPlayCard: (tab: "actions" | "notes", id: string, seq?: number) => void;
   /** Opens the faction-component use modal for the row. */
   onUseComponent: (component: ReactionComponent) => void;
 };
 
-/** Merges the viewer's ready reactions and available-now components into banner buttons. */
+/** Merges the viewer's ready reactions and available-now components into one list. */
 export function reactionPlayables(input: ReactionPlayablesInput): ReactionPlayableRow[] {
   const { viewerId, actions, notes, components, mutedCards, dismissedKeys, nameOfCard, nameOfNote } =
     input;
@@ -104,7 +103,7 @@ export function reactionPlayables(input: ReactionPlayablesInput): ReactionPlayab
         (ready.tab === "notes" ? input.textOfNote?.(ready.id) : input.textOfCard?.(ready.id)) ??
         "",
       tab: ready.tab,
-      onPlay: () => onPlayCard(ready.tab, ready.id),
+      onPlay: () => onPlayCard(ready.tab, ready.id, ready.seq),
     });
   }
 
@@ -129,7 +128,7 @@ export function reactionPlayables(input: ReactionPlayablesInput): ReactionPlayab
   return rows;
 }
 
-/** The slice of game state that tells whether a banner is deciding for a player. */
+/** The slice of game state that tells whether a reaction asks a player. */
 export type ReactionWindowState = {
   reactionPause?: { eligible: string[]; passed: string[] } | null;
   heldPlay?: { eligible: string[]; passed: string[] } | null;
@@ -137,34 +136,11 @@ export type ReactionWindowState = {
 };
 
 /**
- * A REACTION window without a pause whose answer is this player's own pending offer: the Decisions
- * column shows it with its text and buttons, so the banner does not ask a second time (T-0867).
+ * Does an open reaction window ask THIS player for a card right now: eligible and not yet
+ * passed in the pause/hold, and - for a pause - no play queued yet (one card per window,
+ * RULES.md 54.17).
  */
-export function reactionAnsweredInColumn(
-  state:
-    | {
-        reactionPause?: unknown;
-        pendingWindow?: { currentResponderId?: string | null } | null;
-        pendingOffers?: readonly { playerId: string }[] | null;
-      }
-    | null
-    | undefined,
-  playerId: string | null | undefined,
-): boolean {
-  if (!playerId || state?.reactionPause) return false;
-  return (
-    state?.pendingWindow?.currentResponderId === playerId &&
-    (state.pendingOffers ?? []).some((offer) => offer.playerId === playerId)
-  );
-}
-
-/**
- * Is a reaction banner open and waiting on THIS player's decision right now? Mirrors the
- * banners' own gate: eligible and not yet passed in the pause/hold, and - for a pause -
- * no play queued yet (after one queued play the banner hides its play buttons, RULES.md
- * 54.17, so the DecisionFrame prompt must not be hidden either).
- */
-export function reactionBannerDeciding(
+export function reactionAsks(
   state: ReactionWindowState | null | undefined,
   playerId: string,
 ): boolean {
@@ -184,27 +160,24 @@ export function reactionBannerDeciding(
 }
 
 /**
- * Does an open banner actually cover THIS player at THIS screen? The banner lives in the
- * hand dock, which shows only the desk player's hand (`useDeskPlayer`), and `passed` in
- * web-data is redacted per viewer — so a banner deciding for some other hand owner is not
- * visible here, and that owner's DecisionFrame prompts must stay (T-0423 attempt 2). Only
- * the desk player hides their duplicate prompts elsewhere.
+ * Is THIS player asked at THIS screen? Reactions are shown to the desk player only
+ * (`useDeskPlayer`), and `passed` in web-data is redacted per viewer - so another hand owner's
+ * own prompts must stay (T-0423 attempt 2).
  */
-export function bannerCoversPlayer(
+export function reactionCoversPlayer(
   state: ReactionWindowState | null | undefined,
   deskPlayerId: string | null | undefined,
   playerId: string,
 ): boolean {
-  return Boolean(deskPlayerId) && playerId === deskPlayerId && reactionBannerDeciding(state, playerId);
+  return Boolean(deskPlayerId) && playerId === deskPlayerId && reactionAsks(state, playerId);
 }
 
 /*
- * Shared "Not now" dismissals (T-0423 attempt 2, per game since T-0514). The hand
- * DecisionFrames and the banner buttons offer the same cards from two subtrees
- * (DecisionCenter vs the hand dock), so the dismissal set lives here, keyed per
+ * Shared "Not now" dismissals (T-0423 attempt 2, per game since T-0514). The hand rows and
+ * the reaction offer the same cards, so the dismissal set lives here, keyed per
  * player by the hand rows' key (`"${tab}:${name}"`) - and per GAME: a dismissal in
  * game A must not hide the same card in game B. Switching the active game clears
- * the other games' buckets. `HandReactionPrompts` writes/prunes it; the dock reads
+ * the other games' buckets. `HandReactionPrompts` writes/prunes it; the reaction reads
  * it via `useDismissedReactionKeys` and passes it to `reactionPlayables`, so a
  * dismissed card stays hidden in both places for the rest of the window. Pruning
  * mirrors the frames: an entry lives only while its row is live (or recently

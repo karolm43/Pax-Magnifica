@@ -24,6 +24,7 @@ import { buttonClass } from "@/ds";
 import { portraitCandidates, useFactionAccent } from "./FactionBackdrop";
 import { attribution, quoted } from "@/entities/lore/typography";
 import { artStyle, globeRadiusOf } from "@/entities/lookup/planetTileArt";
+import { PlanetGlobe } from "@/shared/ui/PlanetGlobe";
 import type { IntroPlayer } from "./introPlayers";
 import {
   homePlanetArt,
@@ -459,13 +460,13 @@ const MOON_SCALE = 0.55;
 const MAX_ART_UPSCALE = 1.25;
 
 /**
- * Home planet cropped from its tile as a round globe with its name below. The
+ * Home planet cut out of its tile (`PlanetGlobe`) with its name below. The
  * whole figure disappears when the image fails (no empty frame). `secondary`
  * renders the smaller size used beside the first planet. Once the image has
  * loaded, the globe is capped so the art is never upscaled past
  * `MAX_ART_UPSCALE` of its real pixels (tile files differ in size).
  */
-function PlanetGlobe({
+function HomePlanet({
   planet,
   secondary = false,
 }: {
@@ -482,28 +483,20 @@ function PlanetGlobe({
     <figure
       className={`${styles.planet} ${secondary ? styles.planetSecondary : ""}`}
     >
-      <div
-        className={styles.globe}
-        role="img"
-        aria-label={planet.name}
-        style={{ width: globeR * 2, height: globeR * 2 }}
-      >
-        <img
-          src={planet.art.src}
-          alt=""
-          className={styles.globeImg}
-          style={artStyle(planet.art, globeR)}
-          onLoad={(e) => {
-            const natural = e.currentTarget.naturalWidth;
-            // Rendered image width per 1 px of globe radius.
-            const perRadius = parseFloat(String(artStyle(planet.art, 1).width));
-            if (natural > 0 && perRadius > 0) {
-              setMaxR(Math.floor((MAX_ART_UPSCALE * natural) / perRadius));
-            }
-          }}
-          onError={() => setFailed(true)}
-        />
-      </div>
+      <PlanetGlobe
+        art={planet.art}
+        globeR={globeR}
+        label={planet.name}
+        onLoad={(e) => {
+          const natural = e.currentTarget.naturalWidth;
+          // Rendered image width per 1 px of globe radius.
+          const perRadius = parseFloat(String(artStyle(planet.art, 1).width));
+          if (natural > 0 && perRadius > 0) {
+            setMaxR(Math.floor((MAX_ART_UPSCALE * natural) / perRadius));
+          }
+        }}
+        onError={() => setFailed(true)}
+      />
       <figcaption className={styles.planetName} aria-hidden>
         {planet.name}
       </figcaption>
@@ -592,11 +585,11 @@ function Spotlight({
       </div>
       {mainPlanet && (
         <div className={styles.spotlightPlanets}>
-          <PlanetGlobe planet={mainPlanet} />
+          <HomePlanet planet={mainPlanet} />
           {moons.length > 0 && (
             <div className={styles.planetMoons}>
               {moons.map((planet) => (
-                <PlanetGlobe key={planet.id} planet={planet} secondary />
+                <HomePlanet key={planet.id} planet={planet} secondary />
               ))}
             </div>
           )}

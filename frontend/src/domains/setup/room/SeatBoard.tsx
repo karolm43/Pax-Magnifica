@@ -56,7 +56,7 @@ const RING_DIRECTIONS: ReadonlyArray<readonly [number, number]> = [
   [1, -1],
 ];
 const POSITION_AXIAL: ReadonlyMap<string, readonly [number, number]> = (() => {
-  const map = new Map<string, readonly [number, number]>();
+  const map = new Map<string, readonly [number, number]>([["000", [0, 0]]]);
   for (let ring = 1; ring <= 3; ring++) {
     let [q, r] = [0, -ring] as const;
     let index = 0;
@@ -135,8 +135,8 @@ export function SeatBoard({
   /** Indeks gracza (pozycja w `slots`) mówcy — słowo „Speaker” przy jego miejscu. */
   speakerIndex?: number | null;
   /**
-   * Milty live preview (T-0536): drafted tiles by board position, drawn on
-   * the ring cells under the home corners. Absent in every other lobby.
+   * Tiles by board position, drawn on the ring cells under the home corners: the Milty
+   * draft so far (T-0536) or a map known before the start (T-0882). Absent = not known yet.
    */
   tileLayer?: ReadonlyArray<{ position: string; tile: string }>;
   /**

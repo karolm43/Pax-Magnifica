@@ -154,7 +154,7 @@ export function ActivationConfirm({ gameId }: { gameId: string }) {
 
   let positionStyle: CSSProperties;
   let side: "above" | "below" | undefined;
-  const clearance = `calc(max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) + ${MARGIN}px)`;
+  const clearance = `calc(var(--map-viewport-top, 0px) + ${MARGIN}px)`;
   if (ask.x == null || ask.y == null) {
     positionStyle = {
       left: "50%",

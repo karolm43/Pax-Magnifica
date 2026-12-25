@@ -13,6 +13,7 @@ from src.api import lobby_draft
 from src.api.actor import HostOnly, identity_of, seatless_viewer, viewer_player
 from src.api.context import AppContext, get_ctx
 from src.api.pax_status import annotate_variant_payload
+from src.api.routers.network import _ensure_game_not_started
 from src.api.schemas import (
     EngineConfigInfo,
     FactionBriefingDTO,
@@ -44,6 +45,7 @@ from src.core.game_state import Phase
 from src.core.map_string import (
     build_grid_from_map_string,
     map_seats,
+    mecatol_system_id,
     unknown_tiles,
 )
 from src.core.milty_draft import assemble_map_string
@@ -51,6 +53,7 @@ from src.core.milty_draft import result as milty_result
 from src.core.milty_draft import speaker_seat as milty_speaker_seat
 from src.core.models import FactionDef
 from src.core.new_game import (
+    DEFAULT_MAP_STRING,
     NewGameOptions,
     apply_resolved_player,
     available_colors,
@@ -328,6 +331,8 @@ def get_engine_config(ctx: AppContext = Depends(get_ctx)) -> EngineConfigInfo:
         valid_difficulties=sorted(ctx.registry.valid_difficulties()),
         valid_personalities=sorted(ctx.registry.valid_personalities()),
         seats=[position for position, _color in AUTO_SLOT_ORDER],
+        default_map_string=DEFAULT_MAP_STRING,
+        center_system_id=mecatol_system_id(ctx.registry),
     )
 
 
@@ -463,7 +468,12 @@ async def post_new_game(
     rozwiązuje moduły wariantów, seeduje RNG, mapuje ``ValueError`` z core na
     ``HTTPException(422)`` (z komunikatem wskazującym pole i gracza, R11.4) i commituje
     wynik jako nową partię. ``ValueError`` z walidacji → ``HTTPException(422)``.
+
+    A running game with other people in it is never replaced: 409. A new lobby
+    (``/lobby/open``) or the end of the game opens the way again; a solo game is free.
     """
+    if ctx.seats.shared and ctx.service.current_state().winner_id is None:
+        _ensure_game_not_started(ctx, "The game at this table has already started.")
     # Milty lobby (T-0534): the completed draft decides the map, every seat's
     # faction and home position, and the speaker (position 1); those request
     # fields are ignored, while colours/names/control still come from the

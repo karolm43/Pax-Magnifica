@@ -482,7 +482,7 @@ function collectCandidates(arg: {
     "[data-fullscreen-overlay]",
     "[data-phase-window]",
     "[data-decision-zone]",
-    "[data-reaction-banner]",
+    "[data-reaction-window]",
     '[aria-label="Decisions"]',
     '[aria-label="Your actions"]',
     '[aria-label="Your strategy card"]',

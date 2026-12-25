@@ -187,7 +187,7 @@ describe("FullscreenWindow", () => {
       /padding-top:\s*max\([^)]*var\(--map-viewport-top, 0px\) \+ var\(--hand-dock-clear, 54px\)\)/,
     );
     expect(css).toMatch(
-      /padding-top:\s*max\([\s\S]*?var\(--banner-slot-h, 0px\) \+ var\(--hand-dock-clear, 54px\)\)/,
+      /padding-top:\s*max\([\s\S]*?var\(--map-viewport-top, 0px\) \+ var\(--hand-dock-clear, 54px\)\)/,
     );
     expect(css).toMatch(/padding-bottom:\s*calc\(var\(--hand-dock-clear, 54px\) \+ 12px\)/);
     expect(css).not.toMatch(/\+ 54px\)/);

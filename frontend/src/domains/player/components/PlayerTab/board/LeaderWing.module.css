@@ -3,11 +3,8 @@
 .wing {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  padding: 10px;
-  border-radius: 10px;
-  background: var(--ds-rail);
 }
 
 .slot {
@@ -22,19 +19,19 @@
   font-size: 12px;
   text-align: center;
   color: var(--ds-ink-lo);
-  border-radius: 6px;
-  background: var(--box);
+  background: var(--glass);
 }
 
-/* A leader card: the portrait floats, so the text runs beside it and then under it. */
+/* A leader card: the portrait runs into its corner and floats, so the text runs beside it and then under it. */
 .card {
+  --cut: 12px;
+  --line: linear-gradient(120deg, var(--fa-line), var(--fa) 45%, color-mix(in oklab, var(--fa) 55%, var(--void)));
+  --fill: linear-gradient(120deg, color-mix(in srgb, var(--fa) 22%, transparent), transparent 60%), var(--glass);
+  composes: plate from "./Plate.module.css";
   display: flow-root;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 10px 12px;
   color: var(--ds-ink-hi);
-  border-left: 3px solid var(--pc);
-  border-radius: 6px;
-  background: var(--box);
   cursor: pointer;
   transition: filter var(--ds-dur-fast);
 }
@@ -48,8 +45,16 @@
   outline-offset: -2px;
 }
 
-.card[data-state="locked"] {
-  border-left-color: var(--ds-h28);
+/* The card cuts its corners, so a search hit is outlined inside it. */
+.wing .card[data-search-match],
+.wing .card[data-search-current] {
+  outline-offset: -4px;
+}
+
+.card[data-state="locked"],
+.card[data-state="purged"] {
+  --line: color-mix(in srgb, var(--steel) 55%, transparent);
+  --fill: var(--glass);
 }
 
 .card[data-state="locked"] .portrait {
@@ -63,7 +68,8 @@
 }
 
 .card[data-state="exhausted"] {
-  background: repeating-linear-gradient(135deg, var(--box) 0 6px, var(--ds-rail) 6px 12px);
+  --line: color-mix(in oklab, rgb(var(--ds-sig-warn)) 60%, var(--void));
+  --fill: repeating-linear-gradient(135deg, var(--box) 0 6px, var(--void) 6px 12px);
 }
 
 .card[data-state="exhausted"] .portrait,
@@ -80,9 +86,10 @@
   float: left;
   width: clamp(69px, calc(var(--vh-ui) * 0.075), 108px);
   aspect-ratio: 3 / 4;
-  margin: 0 10px 4px 0;
+  margin: -10px 12px 4px -12px;
   object-fit: cover;
-  border-radius: 4px;
+  mask: linear-gradient(90deg, var(--ds-black) 84%, transparent), linear-gradient(180deg, var(--ds-black) 86%, transparent);
+  mask-composite: intersect;
 }
 
 .head {
@@ -134,11 +141,12 @@
 }
 
 .wing[data-crowded] .card {
-  padding: 6px 8px;
+  padding: 7px 9px;
 }
 
 .wing[data-crowded] .portrait {
-  width: 42px;
+  width: 48px;
+  margin: -7px 9px 3px -9px;
 }
 
 /* Under the sheet: the cards run in two columns, packed by height. */

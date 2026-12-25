@@ -263,11 +263,11 @@ How a refused action reaches the player, and why every 4xx must carry a readable
    `api/apiError.ts::parseErrorDetail` extracts the sentence (string `detail` → array `detail`
    flattened → raw text → status fallback), then `appStore.setNotice(text, "error")`, and only
    then throws.
-2. `GameMapPage` mounts `game-shell/components/Notifications/NotificationArea.tsx` once: a fixed
-   top-centre portal holding `PhaseNoticePanel` (the red "Action not allowed" box: 6 s auto-dismiss,
-   320 ms fade, clears the store 80 ms after copying the text so the same message can fire again
-   immediately) and `CardRevealBanner`. Full-screen windows (battle, invasion, agenda, production)
-   have **no notice bar of their own**; the column rides over their header.
+2. `GameMapPage` mounts `game-shell/components/Notifications/NotificationArea.tsx` once: the one notice at the
+   top centre (`docs/UI_DECISIONS.md` (e)). `useNotices.ts` queues refusals together with the news of the table and
+   clears the store 80 ms after copying the text, so the same message can fire again immediately. Full-screen windows
+   (battle, invasion, agenda, production) have **no notice bar of their own**; the notice lies over their header.
+   `PhaseNoticePanel` shows the same messages on pages without a game table.
 3. Local-only surfaces (`PlayerDataErrorAlert`, setup wizard, lobby) keep their own alert, but
    their text still comes from the same `detail` string.
 

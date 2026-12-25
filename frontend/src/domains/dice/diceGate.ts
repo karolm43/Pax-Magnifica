@@ -20,6 +20,8 @@ type Gate = {
    */
   scene: boolean;
   setScene: (scene: boolean) => void;
+  /** A relic scene plays or is about to (``RelicRevealWatcher``): plain notices wait for its end. */
+  relic: boolean;
 };
 
 export const useDiceGate = create<Gate>((set, get) => ({
@@ -32,6 +34,7 @@ export const useDiceGate = create<Gate>((set, get) => ({
   setScene: (scene) => {
     if (get().scene !== scene) set({ scene });
   },
+  relic: false,
 }));
 
 /**
@@ -44,10 +47,11 @@ export const DICE_GRACE_MS = 350;
  * Czy wolno już pokazać treść ``contentKey`` (pusty klucz = nic do pokazania = true).
  * Treść pojawiająca się na nowo czeka ``DICE_GRACE_MS`` i do końca trwającego rzutu; treść już
  * widoczna nie znika przy kolejnym rzucie (bez migania).
+ * `scenes = false`: a timed reaction waits for the dice only, never for a key moment.
  */
-export function useAfterDice(contentKey: string, graceMs = DICE_GRACE_MS): boolean {
+export function useAfterDice(contentKey: string, graceMs = DICE_GRACE_MS, scenes = true): boolean {
   const until = useDiceGate((s) => s.until);
-  const scene = useDiceGate((s) => s.scene);
+  const scene = useDiceGate((s) => s.scene) && scenes;
   const [seen, setSeen] = useState<{ key: string; at: number; shown: boolean }>({
     key: contentKey,
     at: 0,

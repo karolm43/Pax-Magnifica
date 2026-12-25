@@ -57,17 +57,15 @@ def _outcome_info(
     state: GameState, registry: StaticDataRegistry, kind: str, outcome: str
 ) -> str:
     """Czytelny opis wyniku dla listy praw (gracz/planeta/karta strategii/prawo)."""
-    if outcome == "for":
-        return "For"
-    if outcome == "against":
-        return "Against"
+    from src.core.hooks import card_labels  # lazy: hooks load lazily
+
     if kind in ("planet", "planet_non_home", "planet_non_home_not_mecatol"):
         planet = registry.planets.get(outcome)
         return planet.name if planet is not None else outcome
-    if kind == "law":
+    if kind == "law" and outcome not in ("for", "against"):
         other = agenda_phase.agenda_def(registry, outcome)
         return other.name or outcome if other is not None else outcome
-    return outcome.replace("_", " ").title() if outcome not in state.players else outcome
+    return card_labels.outcome_name(state, registry, outcome) or outcome
 
 
 def build_laws_in_play(

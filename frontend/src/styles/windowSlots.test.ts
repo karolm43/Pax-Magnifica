@@ -63,7 +63,7 @@ describe("window slot default places (T-0740)", () => {
 
   it("declares a place for every slot, each starting at or below the top bar and banner slot", () => {
     expect(slots).toMatch(
-      /--slot-top:\s*calc\(max\(var\(--map-viewport-top, 0px\), var\(--banner-slot-h, 0px\)\) \+ var\(--slot-gap\)\)/,
+      /--slot-top:\s*calc\(var\(--map-viewport-top, 0px\) \+ var\(--slot-gap\)\)/,
     );
     for (const slot of WINDOW_SLOTS) {
       const body = block(slots, SLOT_SELECTOR[slot]);

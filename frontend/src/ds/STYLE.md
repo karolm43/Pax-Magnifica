@@ -57,6 +57,14 @@ not window backgrounds. Blue in the controls means keyboard focus, not selection
   **Rendered floor: `--text-micro` (12 px).** Scale art, never reading text. At low zoom use
   upright screen-space labels and a full-size inspector, not miniature rules on tilted cards.
 
+## The printed board (Player page only)
+
+- One box: `Plate.module.css` in `PlayerTab/board/` (`composes: plate`). It cuts the corners, draws the line and lays dark glass; a box sets only
+  `--cut`, `--line` and `--fill` (and `--t`, the thickness of the line, when it is not 1.5 px), always all it needs, because they inherit. The corners cut an outline too: draw focus and search marks inside.
+- Colours come from `PlayerBoard.module.css`: `--fa*` is the faction, `--pc*` the player, `--steel` a neutral unit box, `--void` / `--deep` the space.
+  White digits stand on `--pc-deep`, a thin line uses `--pc-line`: both hold for a black and for a white player.
+- `BoardScene` holds everything behind the boxes and is decoration only: nothing in it is a fact or a control.
+
 ## Icons and text
 
 - The game reads as clean text: no icon, emoji, pictogram or arrow inside or before a label,
@@ -88,6 +96,14 @@ not window backgrounds. Blue in the controls means keyboard focus, not selection
   `DraggablePill` in the shared tray: secondary colours, `--ds-radius-pill`, gold marker,
   “Battle waiting”. Keep the tray in its own row clear of actions. Restoring swaps windows;
   it never resolves one.
+
+## Before the game
+
+- `PageFrame` with `scene` is the frame of every step into a game (Play, lobby creator, Milty preview, online tables): full-width bar,
+  sentence-case title, brighter artwork. Without it, it stays the reading page (rules, codex, news).
+- Panels there: `--ds-deck` at 88%, `--ds-h14` line, `--ds-radius-lg`, no blur; the room's columns run to the edge and have no
+  radius. The large step forward is 52 px high. Section titles are Slider in `--ds-cta`.
+- A chosen option is a gold wash with `--ds-cta-hi` text; the solid gold plate stays for the one step forward.
 
 ## Edge ownership
 

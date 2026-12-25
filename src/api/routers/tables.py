@@ -459,10 +459,12 @@ async def _handover(
         if meta is not None:
             await asyncio.to_thread(store.set_table_host, table_id, nxt)
         tables.set_table_host(table_id, nxt)
+        await asyncio.to_thread(ctx.seats.set_host_account, nxt)
         return _Handover(host_account_id=nxt)
     if meta is not None:
         await asyncio.to_thread(store.set_table_host, table_id, None)
     tables.set_table_host(table_id, None)
+    await asyncio.to_thread(ctx.seats.set_host_account, None)
     return _Handover()
 
 
@@ -542,6 +544,8 @@ async def _sever_at_table(
                 # the host everywhere so DB and memory agree later (item 4).
                 if was_host:
                     tables.set_table_host(table_id, None)
+                    if not table.store_closed:
+                        await asyncio.to_thread(ctx.seats.set_host_account, None)
                     meta = await asyncio.to_thread(store.get_table, table_id)
                     if meta is not None and meta.host_account_id == account_id:
                         await asyncio.to_thread(
@@ -555,6 +559,7 @@ async def _sever_at_table(
                     # AND the DB (item 4), never leaving the severed account
                     # recorded as host after a restart.
                     tables.set_table_host(table_id, None)
+                    await asyncio.to_thread(ctx.seats.set_host_account, None)
                     meta = await asyncio.to_thread(store.get_table, table_id)
                     if meta is not None and meta.host_account_id == account_id:
                         await asyncio.to_thread(
@@ -564,6 +569,7 @@ async def _sever_at_table(
             if kicked or was_host:
                 if not ctx.seats.members():
                     tables.set_table_host(table_id, None)
+                    await asyncio.to_thread(ctx.seats.set_host_account, None)
                     if table_id != DEFAULT_TABLE_ID:
                         meta = await asyncio.to_thread(store.get_table, table_id)
                         if meta is not None:
@@ -649,6 +655,7 @@ async def post_table(body: CreateTableRequest, request: Request) -> TableView:
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         tables.set_table_visibility(table_id, body.visibility)
+        await asyncio.to_thread(ctx.seats.set_host_account, account.id)
         try:
             meta = await asyncio.to_thread(
                 store.create_table,
@@ -800,6 +807,7 @@ async def post_leave(table_id: str, request: Request) -> LeaveResponse:
                 await ctx.manager.close_for_account(account.id)
             if not ctx.seats.members():
                 tables.set_table_host(table_id, None)
+                await asyncio.to_thread(ctx.seats.set_host_account, None)
                 host_account_id = None
                 # Clear the DB host too (item 5), mark closing durably BEFORE
                 # answering (item 1), then begin the close — all under the lock.
@@ -839,18 +847,31 @@ async def delete_table(table_id: str, request: Request) -> Ok:
         raise _not_found()
     entry = tables.entry(table_id)
     pending = tables.pending_close(table_id)
-    is_host = (
-        meta.host_account_id == account.id
-        or tables.table_host(table_id) == account.id
-    )
     is_creator = meta.creator_account_id == account.id
-    if pending is not None or meta.closing:
+
+    def is_host(row: TableMeta) -> bool:
+        return account.id in (row.host_account_id, tables.table_host(table_id))
+
+    def may_retry(row: TableMeta) -> bool:
+        return account.is_admin or is_creator or is_host(row)
+
+    def may_delete(row: TableMeta, started: bool, finished: bool) -> bool:
+        return account.is_admin or (is_creator and not started) or (is_host(row) and finished)
+
+    refused = HTTPException(
+        status_code=403,
+        detail=(
+            "Only the creator before the start, the host of a closing or "
+            "finished table, or an admin, can delete this table."
+        ),
+    )
+    retry = pending is not None or meta.closing
+    if retry:
         # Retry of a closing table (attempt 4 items 1–2): creator, current host
         # or admin — and no phase read at all, since the pending table's store
         # may be finishing its close underneath us. A second DELETE while the
         # first close is still draining joins it and answers 200, never 500.
-        authorized = account.is_admin or is_creator or is_host
-        started = finished = False
+        authorized = may_retry(meta)
     else:
         if entry is not None:
             try:
@@ -859,21 +880,22 @@ async def delete_table(table_id: str, request: Request) -> Ok:
                 started, finished = False, False
         else:
             started, finished = False, False  # never opened: only the row remains
-        authorized = account.is_admin or (
-            (is_creator and not started) or (is_host and finished)
-        )
+        authorized = may_delete(meta, started, finished)
     if not authorized:
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                "Only the creator before the start, the host of a closing or "
-                "finished table, or an admin, can delete this table."
-            ),
-        )
+        raise refused
     loop = asyncio.get_running_loop()
     if entry is not None:
         async with entry.ctx.game_lock:
             if not entry.ctx.closing:
+                # Again under the lock (T-0895): the game may have started, an undo may have
+                # reopened a finished one or the host may have changed while this request waited.
+                now = await asyncio.to_thread(store.get_table, table_id)
+                if now is None:
+                    raise _not_found()
+                if not (
+                    may_retry(now) if retry else may_delete(now, *await _phase_async(entry.ctx))
+                ):
+                    raise refused
                 await asyncio.to_thread(store.mark_table_closing, table_id)
                 _begin_close(loop, tables, store, table_id, hub)
     elif pending is not None:

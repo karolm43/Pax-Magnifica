@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { IconChevronDown, IconChevronUp, IconGripHorizontal, IconMinus } from "@tabler/icons-react";
+import { DecisionRank, DecisionRows } from "@/shared/ui/DecisionFrame/decisionRows";
 import { MoreBelowCue, useMoreBelow } from "@/shared/ui/MoreBelow";
 import styles from "./AbilityPrompts.module.css";
 
@@ -42,6 +43,12 @@ export function useChildCount(node: HTMLElement | null): number {
 export const OTHER_WINDOW_SELECTOR =
   "[data-ds-window], [data-fullscreen-overlay], [data-decision-zone]:not([data-collapsed])";
 
+/** Order of the rows: reactions (0), then mandatory decisions, trade offers, offers one may decline, the rest. */
+export const MANDATORY_RANK = 1;
+export const TRADE_RANK = 2;
+export const OFFER_RANK = 3;
+const OPTIONAL_RANK = 4;
+
 /** Whether a window matching `OTHER_WINDOW_SELECTOR` is open outside `own` (kept live). */
 export function useOtherWindowOpen(own: HTMLElement | null, enabled: boolean): boolean {
   const [open, setOpen] = useState(false);
@@ -68,14 +75,16 @@ export function useOtherWindowOpen(own: HTMLElement | null, enabled: boolean): b
 }
 
 /**
- * The DecisionCenter column (presentational): a drag bar, then the REQUIRED section (engine
- * offers waiting for my answer, trading-table invites addressed to me) expanded at the top, then
- * a compact, collapsible OPTIONAL section (reaction windows, "Available now", timing windows,
- * "Ready" chips) whose rows start collapsed. Nothing pending = the column is not rendered at all
- * (``hidden``: no idle box over the map, nothing stale for screen readers). While another window
- * is open (``OTHER_WINDOW_SELECTOR``) the column shrinks to its bar with a "+N" count (T-0435).
+ * The DecisionCenter column (presentational): a drag bar, the reactions, what the game or another
+ * player waits for, then a quiet section of cards and abilities usable now. One decision is open,
+ * the others are one-line rows (`decisionRows`). Nothing pending = the column is not drawn at all.
+ * While another window is open (``OTHER_WINDOW_SELECTOR``) it shrinks to its bar with a "+N" count
+ * (T-0435) - but never while a reaction is live (T-0908): that one stays above every scene.
  */
 export function DecisionColumn({
+  reactions,
+  live = false,
+  rowsOnly = false,
   required,
   optional,
   onMinimize,
@@ -87,6 +96,12 @@ export function DecisionColumn({
   inline = false,
   docked = false,
 }: {
+  /** Sabotage and reaction windows that ask this viewer. */
+  reactions?: ReactNode;
+  /** A reaction is shown: the column neither folds nor hides. */
+  live?: boolean;
+  /** The column is here only for the reaction: every other decision waits as a row. */
+  rowsOnly?: boolean;
   required: ReactNode;
   optional: ReactNode;
   onMinimize?: () => void;
@@ -103,11 +118,14 @@ export function DecisionColumn({
 }) {
   const [requiredNode, setRequiredNode] = useState<HTMLDivElement | null>(null);
   const [optionalNode, setOptionalNode] = useState<HTMLDivElement | null>(null);
+  const [reactionsNode, setReactionsNode] = useState<HTMLDivElement | null>(null);
+  const reactionCount = useChildCount(reactionsNode);
   const requiredCount = useChildCount(requiredNode);
   const optionalCount = useChildCount(optionalNode);
   const [optionalOpen, setOptionalOpen] = useState(true);
   const [column, setColumn] = useState<HTMLDivElement | null>(null);
-  const empty = requiredCount + optionalCount === 0;
+  const waiting = reactionCount + requiredCount + optionalCount;
+  const empty = waiting === 0;
   // Another window is open: the column shrinks to its bar ("Decisions +N") and does not cover
   // it (T-0435). A click on the bar shows the decisions anyway until that window closes.
   const otherOpen = useOtherWindowOpen(column, !docked && !inline && !empty);
@@ -115,8 +133,8 @@ export function DecisionColumn({
   useLayoutEffect(() => {
     if (!otherOpen) setPeek(false);
   }, [otherOpen]);
-  const collapsed = otherOpen && !peek;
-  const waiting = requiredCount + optionalCount;
+  const yields = otherOpen && !peek;
+  const collapsed = yields && !live;
   // The body scrolls inside the column's free slot (above the turn panel); a card cut at its lower
   // edge gets the shared "More below" cue in a row of its own under the body, so it never covers
   // the sticky Skip / Use footer of that card (T-0496, finding E).
@@ -139,6 +157,7 @@ export function DecisionColumn({
       data-inline={inline || undefined}
       data-docked={docked || undefined}
       data-collapsed={collapsed || undefined}
+      data-live={live || undefined}
       data-window-slot={docked || inline ? undefined : "decisions-column"}
       data-draggable-panel={!docked || undefined}
       data-dragging={dragging || undefined}
@@ -172,7 +191,7 @@ export function DecisionColumn({
               <IconChevronDown size={14} aria-hidden="true" />
             </button>
           )}
-          {onMinimize && !collapsed && (
+          {onMinimize && !collapsed && !live && (
             <button
               type="button"
               className={styles.iconBtn}
@@ -186,7 +205,11 @@ export function DecisionColumn({
           )}
         </div>
       )}
+      <DecisionRows autoOpen={!yields && !rowsOnly}>
       <div ref={bindBody} className={styles.body} hidden={collapsed}>
+        <div ref={setReactionsNode} className={styles.section} hidden={reactionCount === 0}>
+          {reactions}
+        </div>
         <div
           ref={setRequiredNode}
           className={styles.section}
@@ -218,10 +241,11 @@ export function DecisionColumn({
             )}
           </button>
           <div ref={setOptionalNode} className={styles.section} hidden={!optionalOpen}>
-            {optional}
+            <DecisionRank value={OPTIONAL_RANK}>{optional}</DecisionRank>
           </div>
         </section>
       </div>
+      </DecisionRows>
       {showCue ? <MoreBelowCue onClick={scrollOn} className={styles.cueRow} /> : null}
     </div>
   );

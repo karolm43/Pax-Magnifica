@@ -69,15 +69,24 @@ See `AGENTS.md` Frontend conventions (user decision 2026-12-09); the rule is not
   the lower left without covering the own strategy card. On a phone the old columns stay. Every window is
   capped to its column and scrolls inside. Windows open at the same time never overlap, except that below
   2560x1440 the decision window keeps a readable minimum (~720 px) and may cover the waiting windows of
-  `DECISION_MAY_COVER`. Nothing, the decision window included, covers the top bar or the banner slot.
+  `DECISION_MAY_COVER`. Nothing, the decision window included, covers the top bar.
 - The slot layout is guarded by `frontend/e2e/window-slots.e2e.ts` (T-0741).
-- Reaction windows can be dragged and remember their place; the panels of the game screen stay put (user decision 64).
+- **One notice, every question in the Decisions panel** (user decisions Q1-Q8, 2026-12-24, `docs/plans/notices-and-decisions.md`,
+  T-0908; replaces the reaction banner at the top and its reserved slot):
+  - The **notice** (top centre, under the top bar, above every scene) tells in one sentence what has just happened. It reserves
+    no room, leaves by itself after about 5 s and never asks anything. One play is one notice; it waits for the dice and for a
+    relic or key moment scene. A refused action and a private message use the same place, at once.
+  - The **Decisions panel** asks. One decision is open, the others are one-line rows: Sabotage, other timed reactions, mandatory
+    decisions, trade offers, optional ones. An open timed reaction never folds and nothing covers it: not a scene, a phase window or
+    a modal. In a battle the panel stands in the centre column, so the battle keeps its place and size.
+- The Decisions panel can be dragged and remembers its place; the panels of the game screen stay put (user decision 64).
 
 ## (f) Balanced layout, no jumping
 
 Windows stay good-looking, and are balanced where balance makes sense. This is **not** "mirror everything":
 - Boxes that sit side by side in one row have the same height, and columns in one window share a baseline;
-  a long bar on the left next to a short one on the right is a defect.
+  a long bar on the left next to a short one on the right is a defect. Rows under each other share their vertical edges too
+  (user, 2026-12-25: boxes that differ this much are wanted nowhere, T-0925).
 - Single centred content is centred: a public agenda / objective card text, a lone heading, a lone button row,
   a ceremony card.
 - Repeated items of the same kind (cards, chips, player rows) have one size; a grid does not end in a ragged
@@ -159,6 +168,10 @@ Pages of the game (T-0880, user decision 90; the pages accepted by the user 2026
 
 - **Objectives** holds everything about the points and the shared table: the race, laws, strategy cards nobody holds, decks with their
   discard piles, and one ledger of where every point comes from. There is no General page.
+- **Player** looks like the printed faction board (T-0918, user decision 2026-12-25; it replaces the brown plates for this page only, the top bar and
+  the row of players keep them). The figure stands in open space in front of its home planets. Two colours, never mixed up: the faction's own for the
+  light, the abilities, the leaders and the commodities; the player's for the edge of the board, the ships, the stats, the tokens and an upgraded unit.
+  Boxes have cut corners and a thin bright line. A unit without rules text gives the room to its ship. The advisor below stays a plain sheet of notes.
 - **Order of players** on Objectives, Player, Players and in Technologies is by initiative, as in the left column of the map. A seat keeps its row
   and its column. The public objectives and the victory track under the map keep the seat order.
 - The ledger always adds up to the score. Points that no card explains get their own line, "Score changed by hand". Of other players'
@@ -181,3 +194,19 @@ rejected).
 - A new sound is judged by the user on a small audition page before it goes into the game.
 - Battle sounds, faction voices and music are separate and unchanged.
 
+## (l) From the login to the first round (T-0882, 2026-12-25; the user has not judged it yet)
+
+- One look: the main menu's artwork behind dark panels, white Slider title in the bar, gold section titles, one large gold button per
+  screen: the step forward. A second gold button only where the next step really lies elsewhere: my own game in the list of Play, and "Start
+  draft" and the slices I can take in the Milty draft. The room has its own artwork (`assets/extra/lobby.jpeg`, named only in `LobbyRoom.module.css`).
+- Lobby creator: what shapes the game (lobby type, players, points, map or Milty draft, undo, time) stands large on the left, the rest
+  narrow on the right.
+- Room: six seat banners always fit without scrolling. A banner shows the player and the faction; name, bot style, order and "Remove"
+  are edited in one place, under the seats, for the selected seat. The selection stays with the player, not with the number of the seat.
+  Keyboard: Enter on a seat's name goes to its editor, Escape comes back. Names are kept on Enter or on leaving the field. Settings are one line under the title. Map, chat and Start are always on
+  screen, and a blocked Start says why. A map that is known before the start is drawn.
+- Faction tiles never cut their text. The faction preview prints the rules text beside each ability, technology, breakthrough and note;
+  every chip still opens its card.
+- Setup window: the player's own faction stands beside it on a wide screen.
+- Login and invite use only the main menu's artwork. An error stands at the field it is about, or over the button
+  when it is about the invite link or too many attempts. An empty field gets the focus.

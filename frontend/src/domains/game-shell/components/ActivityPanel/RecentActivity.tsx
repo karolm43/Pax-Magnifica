@@ -3,7 +3,7 @@ import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import { useActivityFeed, type ActivityEntry } from "@/api/useBoardEditor";
 import { useSettingsStore } from "@/state/appStore";
 import { describeActivity } from "./describeActivity";
-import { isImportantActivityEntry, matchesActivityFilter } from "./activityFilter";
+import { matchesActivityFilter } from "./activityFilter";
 import { ActivityLine } from "./ActivityLine";
 import { useActivityContext } from "./useActivityContext";
 import styles from "./RecentActivity.module.css";
@@ -11,32 +11,15 @@ import styles from "./RecentActivity.module.css";
 /**
  * Compact "What just happened" (T-0424): the last few entries of the public Activity feed,
  * in the feed's own wording (`describeActivity` + `useActivityContext`, exactly like
- * `ActivityPanel`), for decision windows and reaction banners. Collapsed by default; the
+ * `ActivityPanel`), for decision windows. Collapsed by default; the
  * open/closed choice is the persisted `showRecentActivity` setting, shared by every window.
  * The feed query only mounts while open, so a collapsed toggle costs no fetch and never
  * steals focus from the window's own Enter/Esc shortcuts.
  */
-export function RecentActivity({
-  limit = 5,
-  variant = "toggle",
-}: {
-  limit?: number;
-  /**
-   * "important" (T-0886, reaction windows): always open, no toggle - the last important
-   * events (no passes, no technical entries) are readable without a click.
-   */
-  variant?: "toggle" | "important";
-}) {
+export function RecentActivity({ limit = 5 }: { limit?: number }) {
   const open = useSettingsStore((s) => s.settings.showRecentActivity);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
   const panelId = useId();
-  if (variant === "important") {
-    return (
-      <div className={styles.root}>
-        <RecentActivityBody id={panelId} limit={limit} important />
-      </div>
-    );
-  }
   return (
     <div className={styles.root}>
       <button
@@ -64,15 +47,7 @@ export function RecentActivity({
  * in both lists) and still in effect (`seq <= current_seq`; the panel keeps undone
  * entries flagged, the short list drops them).
  */
-function RecentActivityBody({
-  id,
-  limit,
-  important = false,
-}: {
-  id: string;
-  limit: number;
-  important?: boolean;
-}) {
+function RecentActivityBody({ id, limit }: { id: string; limit: number }) {
   const { data, isLoading, isError } = useActivityFeed();
   const ctx = useActivityContext(data?.players);
   if (isLoading) {
@@ -93,23 +68,8 @@ function RecentActivityBody({
   const entries = data.entries
     .filter(
       (entry) =>
-        (important
-          ? isImportantActivityEntry(entry)
-          : matchesActivityFilter(entry, "all")) &&
+        matchesActivityFilter(entry, "all") &&
         (currentSeq === null || entry.seq <= currentSeq),
-    )
-    // Important list only: a real event may also carry grouped pass facts -
-    // drop those facts so no pass line renders, keep the event (T-0886).
-    .map((entry) =>
-      important
-        ? {
-            ...entry,
-            activity: {
-              ...entry.activity,
-              facts: entry.activity.facts.filter((f) => f.type !== "reactions_passed"),
-            },
-          }
-        : entry,
     )
     .slice(-limit)
     .reverse();
@@ -123,7 +83,7 @@ function RecentActivityBody({
   return (
     <ul id={id} className={styles.list} aria-label="Recent activity">
       {entries.map((entry) => (
-        <RecentRow key={entry.seq} entry={entry} ctx={ctx} important={important} />
+        <RecentRow key={entry.seq} entry={entry} ctx={ctx} />
       ))}
     </ul>
   );
@@ -132,19 +92,11 @@ function RecentActivityBody({
 const RecentRow = memo(function RecentRow({
   entry,
   ctx,
-  important = false,
 }: {
   entry: ActivityEntry;
   ctx: Parameters<typeof describeActivity>[1];
-  important?: boolean;
 }) {
-  const described = describeActivity(entry.activity, ctx);
-  // A kept pass entry (its queued play resolved, T-0886 point 6): the pass
-  // headline must not show - only the played fact remains.
-  const view =
-    important && entry.activity.action === "reactions.passed"
-      ? { ...described, headline: null }
-      : described;
+  const view = describeActivity(entry.activity, ctx);
   return (
     <li className={styles.item} style={{ "--ek": view.tone } as CSSProperties}>
       <div className={styles.body}>

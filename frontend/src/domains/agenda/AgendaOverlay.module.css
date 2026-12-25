@@ -21,7 +21,7 @@
     0 var(--ti-cut-sm)
   );
   position: fixed;
-  inset: max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) 0 0;
+  inset: var(--map-viewport-top, 0px) 0 0;
   z-index: var(--z-overlay-window);
   display: flex;
   flex-direction: column;
@@ -879,31 +879,12 @@
   color: var(--ti-gold-hi);
 }
 
-/* --- Status line: always in the same place ---
-   An open reaction window lies in the same cell and hides the sentence. The row always has the
-   height of that banner, so the room does not move when it opens or closes. */
+/* --- Status line: always in the same place, always the same height --- */
 .statusRow {
   flex: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(52px, auto);
-}
-
-.statusRow > * {
-  grid-area: 1 / 1;
-  min-width: 0;
-}
-
-.statusRow:has([data-reaction-banner]) > .status {
-  visibility: hidden;
-}
-
-.bannerSlot {
-  display: grid;
-}
-
-.bannerSlot:empty {
-  display: none;
 }
 
 .status {
@@ -1268,7 +1249,7 @@
    left/top and resets the transform, so this default position is only for the unpinned pill. */
 .waitingPill {
   position: fixed;
-  top: calc(max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) + 48px);
+  top: calc(var(--map-viewport-top, 0px) + 48px);
   left: calc(calc(100vw / var(--ui-scale)) - 20px);
   transform: translateX(-100%);
   z-index: var(--z-minimized-pill, 3490);

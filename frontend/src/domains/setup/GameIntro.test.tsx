@@ -256,6 +256,46 @@ describe("GameIntro spotlight schedule", () => {
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
   });
 
+  it("shows the homes of the Saar in their own shapes and drops a failed shaped planet", () => {
+    const saar = {
+      ...PLAYERS[0],
+      faction: { ...PLAYERS[0].faction, home_planets: ["lisisii", "ragh"] },
+    };
+    render(<GameIntro players={[saar, PLAYERS[1]]} onFinish={() => undefined} />);
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    const region = screen.getByRole("region", { name: saar.faction.name });
+    for (const name of ["Lisis II", "Ragh"]) {
+      const globe = within(region).getByRole("img", { name });
+      expect(globe).toHaveAttribute("data-shaped");
+      expect(globe.innerHTML).toContain("polygon(");
+    }
+    fireEvent.error(
+      within(region).getByRole("img", { name: "Ragh" }).querySelector("img")!,
+    );
+    expect(within(region).queryByRole("img", { name: "Ragh" })).not.toBeInTheDocument();
+    expect(within(region).getByRole("img", { name: "Lisis II" })).toBeInTheDocument();
+  });
+
+  it("shows the home of the Last Bastion: a round planet and its station in its own shape", () => {
+    const bastion = {
+      ...PLAYERS[0],
+      faction: { ...PLAYERS[0].faction, home_planets: ["ordinian", "revelation"] },
+    };
+    render(<GameIntro players={[bastion, PLAYERS[1]]} onFinish={() => undefined} />);
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    const region = screen.getByRole("region", { name: bastion.faction.name });
+    const planet = within(region).getByRole("img", { name: "Ordinian" });
+    expect(planet).not.toHaveAttribute("data-shaped");
+    expect(planet.innerHTML).not.toContain("polygon(");
+    const station = within(region).getByRole("img", { name: "Revelation" });
+    expect(station).toHaveAttribute("data-shaped");
+    expect(station.innerHTML).toContain("polygon(");
+  });
+
   it("caps a globe after load so the tile art is never upscaled past 1.25x", () => {
     render(<GameIntro players={PLAYERS} onFinish={() => undefined} />);
     act(() => {

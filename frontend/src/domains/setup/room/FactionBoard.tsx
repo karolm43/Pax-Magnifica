@@ -234,7 +234,7 @@ export function FactionBoard({
                         </span>
                         {faction?.complexity ? (
                           <span className={styles.complexityLabel}>
-                            Complexity: {faction.complexity}
+                            {faction.complexity} complexity
                           </span>
                         ) : null}
                         {isChosenByActive(tile.id) && (

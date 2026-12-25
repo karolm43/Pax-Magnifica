@@ -20,6 +20,7 @@ from src.api.seats import SEAT_TOKEN_HEADER
 from src.core import reaction_pause, tactical
 from src.core.event_store import EventStore
 from src.core.game_state import (
+    GameState,
     Phase,
     ReactionPause,
     TacticalStep,
@@ -464,6 +465,50 @@ def test_web_data_stat_tile_positions(client: TestClient) -> None:
     for positions in stats.values():
         assert len(positions) == 3
         assert all(p.startswith("4") for p in positions)
+
+
+def test_web_data_prediction_label_names_strategy_card() -> None:
+    """T-0915: the web-data prediction list names the strategy card, not its initiative."""
+    from src.core import active_effects
+    from src.core.game_events import Duration
+    from src.core.game_state import AgendaPhaseState, AgendaStep, PlayerState
+
+    state = GameState(
+        phase=Phase.AGENDA,
+        active_player_id="p1",
+        speaker_id="p1",
+        seating_order=["p1", "p2"],
+        players={
+            "p1": PlayerState(player_id="p1", color="red", faction="sol"),
+            "p2": PlayerState(player_id="p2", color="blue", faction="hacan"),
+        },
+        agenda=AgendaPhaseState(
+            agenda_id="crisis",
+            kind="strategy_card",
+            outcomes=["2"],
+            step=AgendaStep.VOTE,
+            vote_order=["p1", "p2"],
+        ),
+    )
+    active_effects.add_effect(
+        state, "action_cards:trade_rider", Duration.AGENDA, owner="p1", data={"outcome": "2"}
+    )
+    app = create_app(
+        registry=StaticDataRegistry(), store=EventStore(":memory:"), initial_state=state
+    )
+    c = enter_client(app)
+    payload = c.get(
+        "/api/public/game/g/web-data", params={"viewing_player": "p2"}
+    ).json()["gameState"]["agendaPhase"]
+    assert payload["predictions"] == [
+        {
+            "playerId": "p1",
+            "card": "trade_rider",
+            "cardName": "Trade Rider",
+            "outcome": "2",
+            "outcomeLabel": "Diplomacy",
+        }
+    ]
 
 
 def test_web_data_has_game_state(client: TestClient) -> None:

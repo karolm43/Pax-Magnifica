@@ -16,10 +16,12 @@ from typing import Any
 import pytest
 
 from src.core import (
+    ability_notes,
     action_cards,
     active_effects,
     board_graph,
     card_draw,
+    card_reveal,
     exhaust,
     faction_components,
     hand_limit,
@@ -34,13 +36,22 @@ from src.core import (
     triggers,
     visibility,
 )
+from src.core.activity import Activity, derive_activity
 from src.core.components import ComponentCategory
 from src.core.game_events import Duration, GameEvent, Moment
-from src.core.game_state import BonusTurn, GameState, Phase, PlayerState, SystemState
+from src.core.game_state import (
+    BonusTurn,
+    GameState,
+    Phase,
+    PlayerState,
+    RevealedCard,
+    SystemState,
+)
 from src.core.hex_grid import HexGrid
 from src.core.hooks.factions import mentak, nomad, yssaril
 from src.core.movement_paths import shortest_legal_path
 from src.core.registry import StaticDataRegistry
+from src.core.settle_labels import component_use
 from src.core.state_grid import grid_from_state
 from src.core.transaction import TransactionSide
 from tests.factions.completeness import missing_components
@@ -745,3 +756,155 @@ def test_deepgloom_pozycza_stall_tactics(registry: StaticDataRegistry) -> None:
     _give(state, "p2", more)
     with pytest.raises(ValueError):
         _use(state, registry, "p2", "ability", yssaril.STALL, {"card": more[0]})
+
+
+# ================================================================ Activity: Ssruu named (T-0907)
+
+
+def _via(entry: Activity | None, *types: str) -> list[tuple[str | None, str | None]]:
+    assert entry is not None
+    wanted = types or ("ability_used", "queued_played")
+    return [(f.value, f.via) for f in entry.facts if f.type in wanted]
+
+
+def test_feed_component_use_of_a_copy_names_ssruu(registry: StaticDataRegistry) -> None:
+    before = _state(registry, "hacan")
+    after = _use(before, registry, "p1", "leader", "hacanagent", {"target": "self"})
+    entry = derive_activity(component_use("leader", "hacanagent", "p1"), before, after)
+    assert entry is not None
+    assert (entry.action, entry.actor_id, entry.subject, entry.via) == (
+        "component.use", "p1", "hacanagent", yssaril.AGENT)
+    # The strict view of the rival derives the same words: Ssruu lies exhausted on the table.
+    watcher = derive_activity(
+        component_use("leader", "hacanagent", "p1"),
+        visibility.project_strict(before, "p2"), visibility.project_strict(after, "p2"),
+    )
+    assert watcher is not None and (watcher.subject, watcher.via) == (entry.subject, entry.via)
+
+
+def test_feed_owner_using_their_own_agent_is_not_ssruu(registry: StaticDataRegistry) -> None:
+    before = _state(registry, "hacan")
+    before.active_player_id = "p2"
+    after = _use(before, registry, "p2", "leader", "hacanagent", {"target": "self"})
+    entry = derive_activity(component_use("leader", "hacanagent", "p2"), before, after)
+    assert entry is not None and (entry.subject, entry.via) == ("hacanagent", None)
+
+
+def test_feed_names_a_copied_relic_agent(registry: StaticDataRegistry) -> None:
+    """JR-XS455-O copied by Ssruu: no relic of the user changes, the entry still names both."""
+    before = _state(registry, "nomad")
+    before.players["p2"].relics = ["titanprototype"]
+    after, _ = relic_cards.play_relic(
+        before, registry, "p1", "titanprototype", {"player": "p1", "placement_p1": "none"}
+    )
+    entry = derive_activity("relic:titanprototype", before, after)
+    assert entry is not None
+    assert (entry.action, entry.actor_id, entry.subject, entry.detail, entry.via) == (
+        "component.use", "p1", "titanprototype", "relic", yssaril.AGENT)
+    # The owner's own use keeps its entry: the relic fact names it.
+    before.active_player_id = "p2"
+    own, _ = relic_cards.play_relic(
+        before, registry, "p2", "titanprototype", {"player": "p2", "placement_p2": "none"}
+    )
+    named = derive_activity("relic:titanprototype", before, own)
+    assert named is not None and (named.action, named.via) == ("update", None)
+    assert ("relic", "titanprototype") in [(f.type, f.value) for f in named.facts]
+
+
+def test_feed_queued_copy_names_ssruu(registry: StaticDataRegistry) -> None:
+    before = _state(registry, "hacan")
+    after = before.clone()
+    ability_notes.note(after, "p1", "leader:hacanagent", extra={
+        "queued_resolved": True, "kind": "component"})
+    assert _via(derive_activity("tactical:step", before, after)) == [
+        ("leader:hacanagent", yssaril.AGENT)]
+
+
+def test_feed_later_step_of_a_copy(registry: StaticDataRegistry) -> None:
+    """Two uses in a row / a later commit of the same use: nothing is newly exhausted then."""
+    before = _state(registry, "nomad")
+    before.players["p1"].leader_states[yssaril.AGENT] = leaders.EXHAUSTED
+    after = before.clone()
+    ability_notes.note(after, "p1", "leaders:nomadagentmercer", "1 ground force placed")
+    assert _via(derive_activity("offer:x", before, after)) == [
+        ("leaders:nomadagentmercer", yssaril.AGENT)]
+    # The Nomad's own Mercer is exhausted too: it may be their deal, so the feed does not guess.
+    before.players["p2"].leader_states["nomadagentmercer"] = leaders.EXHAUSTED
+    after = before.clone()
+    ability_notes.note(after, "p1", "leaders:nomadagentmercer", "1 ground force placed")
+    assert _via(derive_activity("offer:x", before, after)) == [("leaders:nomadagentmercer", None)]
+
+
+def test_feed_readied_artuno_is_the_nomads_own(registry: StaticDataRegistry) -> None:
+    """A payout of the Nomad's own agent while Ssruu lies exhausted is not a copy."""
+    before = _state(registry, "nomad")
+    before.players["p1"].leader_states[yssaril.AGENT] = leaders.EXHAUSTED
+    before.players["p2"].leader_states["nomadagentartuno"] = leaders.EXHAUSTED
+    after = before.clone()
+    after.players["p2"].leader_states["nomadagentartuno"] = leaders.UNLOCKED
+    ability_notes.note(after, "p2", "leaders:nomadagentartuno", "+2 trade goods")
+    assert _via(derive_activity("offer:x", before, after)) == [("leaders:nomadagentartuno", None)]
+
+
+def test_feed_lapsed_offer_is_no_use_of_ssruu(registry: StaticDataRegistry) -> None:
+    """Ssruu lies exhausted from an earlier copy; the owner's ready agent only lost its offer."""
+    before = _state(registry, "saar")
+    before.players["p1"].leader_states[yssaril.AGENT] = leaders.EXHAUSTED
+    after = before.clone()
+    ability_notes.lapsed(after, "p2", "leaders:saaragent", "no ship left")
+    assert _via(derive_activity("offer:x", before, after), "offer_lapsed") == [
+        ("leaders:saaragent", None)]
+
+
+def test_feed_reveal_source_names_ssruu_only_when_used_now(registry: StaticDataRegistry) -> None:
+    source = "leaders:saaragent"
+    before = _state(registry, "saar")
+
+    def reveal(state: GameState) -> None:
+        card_reveal.record(
+            state, "p1", [RevealedCard(card="aw1", deck="industrial", outcome="discarded")],
+            source=source)
+
+    copied = before.clone()
+    exhaust.exhaust_leader(copied, "p1", "saaragent")
+    earlier = copied.clone()
+    reveal(copied)
+    assert _via(derive_activity("offer:x", before, copied), "card_reveal_source") == [
+        (source, yssaril.AGENT)]
+    later = earlier.clone()
+    reveal(later)
+    assert _via(derive_activity("offer:x", earlier, later), "card_reveal_source") == [
+        (source, None)]
+
+
+def test_feed_copy_and_the_agent_itself_in_one_commit(registry: StaticDataRegistry) -> None:
+    """Each note names its own user; an effect names only the player it helps, so it stays plain."""
+    mendosa = "leaders:saaragent"
+    before = _state(registry, "saar")
+    after = before.clone()
+    for pid in ("p1", "p2"):
+        exhaust.exhaust_leader(after, pid, "saaragent")
+        ability_notes.note(after, pid, mendosa, "move value 3")
+    active_effects.add_effect(after, mendosa, Duration.TACTICAL_ACTION, owner="p1")
+    entry = derive_activity("offer:x", before, after)
+    assert _via(entry) == [(mendosa, yssaril.AGENT), (mendosa, None)]
+    assert _via(entry, "effect") == [(mendosa, None)]
+
+
+def test_feed_reads_the_proxies_once_per_commit(
+    registry: StaticDataRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = _state(registry, "nomad", third="sol")
+    after = before.clone()
+    for step in range(5):
+        ability_notes.note(after, "p1", "leaders:solagent", f"step {step}")
+    asked: list[str] = []
+    real = relic_actions.relic_proxies  # in this commit only the feed asks for them
+
+    def counted(state: GameState, player_id: str) -> dict[str, str]:
+        asked.append(player_id)
+        return real(state, player_id)
+
+    monkeypatch.setattr(relic_actions, "relic_proxies", counted)
+    derive_activity("offer:x", before, after)
+    assert sorted(asked) == ["p1", "p2", "p3"]

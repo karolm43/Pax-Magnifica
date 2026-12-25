@@ -286,6 +286,7 @@ export function FactionPreview({
         variantSwitch={variantSwitch}
         onActiveFactionChange={handleActiveFactionChange}
         hideLeaders
+        withTexts={layout === "scene"}
       />
     </section>
   );

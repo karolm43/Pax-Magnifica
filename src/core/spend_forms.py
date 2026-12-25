@@ -14,8 +14,8 @@ hooks in ``answer_scope``, so a card that spends trade goods needs no code of it
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable, Mapping
-from contextlib import AbstractContextManager
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 from src.core import offer_inputs as oi
@@ -25,8 +25,11 @@ from src.core.game_state import GameState
 Inputs = list[dict[str, Any]]
 
 
-def toggle(commodities: int, *, required: bool = False) -> dict[str, Any]:
-    """The toggle: never preselected; ``required`` = the cost cannot be paid without it."""
+def toggle(
+    commodities: int, *, required: bool = False, when: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """The toggle: never preselected; ``required`` = the cost cannot be paid without it;
+    ``when`` = shown only after the earlier answer named by a condition."""
     options = [oi.option(spend_scope.YES, f"Use commodities (up to {commodities})")]
     if not required:
         options.insert(0, oi.option(spend_scope.NO, "Do not use"))
@@ -34,7 +37,7 @@ def toggle(commodities: int, *, required: bool = False) -> dict[str, Any]:
         spend_scope.FLAG, "Spend commodities as trade goods", options,
         "Trade goods are spent first. Xander Alexin Victori III is exhausted only if commodities "
         "are spent, and only for this payment.",
-        always=True, optional=not required,
+        always=True, optional=not required, when=when,
     )
 
 
@@ -43,9 +46,25 @@ def _slot(item: Mapping[str, Any]) -> str:
     return repr((item["key"], item.get("when")))
 
 
-def _merge(strict: Inputs, loose: Inputs, owned: int) -> Inputs:
+def _payer_marks(inputs: Inputs) -> dict[str, tuple[str, str]]:
+    """``{trade goods key: (payer id, payer choice key)}`` for per-payer payment markers."""
+    marks: dict[str, tuple[str, str]] = {}
+    for item in inputs:
+        marker = item.get("payment")
+        if not marker or "payer" not in marker:
+            continue
+        entry = (str(marker["payer"]), str(marker["payerKey"]))
+        key = str(marker["tradeGoods"])
+        if key in marks and marks[key] != entry:
+            raise ValueError(f"Payment field {key!r} is shared by different payers.")
+        marks[key] = entry
+    return marks
+
+
+def _merge(strict: Inputs, loose: Inputs, owned: int | Mapping[str, int]) -> Inputs:
     """``loose`` with the limits and defaults of ``strict`` for an answer without the toggle.
-    ``owned`` = what that answer may spend in a payment block only the loose form has."""
+    ``owned`` = what that answer may spend in a payment block only the loose form has (one
+    amount, or one per trade goods field for a chosen-payer form)."""
     base = {_slot(item): item for item in strict}
     paid_with = {str(item["payment"]["tradeGoods"]) for item in loose if "payment" in item}
     merged: Inputs = []
@@ -53,7 +72,8 @@ def _merge(strict: Inputs, loose: Inputs, owned: int) -> Inputs:
         item = dict(source)
         old = base.get(_slot(item))
         if old is None and item["key"] in paid_with:
-            old = {name: min(int(item[name]), owned) for name in ("max", "auto") if name in item}
+            limit = owned.get(item["key"], 0) if isinstance(owned, Mapping) else owned
+            old = {name: min(int(item[name]), limit) for name in ("max", "auto") if name in item}
         if old is not None and item.get("kind") in ("number", "multi"):
             if int(old.get("max", 0)) < int(item.get("max", 0)):
                 item["baseMax"] = int(old.get("max", 0))
@@ -70,16 +90,41 @@ def build(
     payable: Callable[[], bool] | None = None,
 ) -> Inputs:
     """The form of ``make`` with the toggle when lent commodities matter. ``payable`` = the
-    ability's own condition (a fixed cost changes the condition, not the form)."""
+    ability's own condition (a fixed cost changes the condition, not the form).
+
+    Per-payer payment markers (``as_payment(..., payer=..., payer_key=...)``) read the chosen
+    answer's player instead of the actor: one toggle per payer with lendable commodities,
+    conditioned on the payer choice, and each payment block keeps its own payer's limit."""
     from src.core import economy  # local: economy imports rules_hooks
 
     strict = make()
     if player_id not in state.players:
         return strict
-    commodities = economy.lendable_commodities(state, player_id)
-    owned = economy.spendable_trade_goods(state, player_id)
-    if commodities <= 0:
-        return strict
+    marks = _payer_marks(strict)
+    commodities = 0
+    payer_key = ""
+    lenders: dict[str, int] = {}
+    owned: int | Mapping[str, int]
+    if marks:
+        payer_keys = {key for _, key in marks.values()}
+        if len(payer_keys) != 1:
+            raise ValueError("A per-payer payment form has one payer choice field.")
+        payer_key = next(iter(payer_keys))
+        lenders = {
+            tg_key: economy.lendable_commodities(state, pid)
+            for tg_key, (pid, _key) in marks.items()
+        }
+        owned = {
+            tg_key: economy.spendable_trade_goods(state, pid)
+            for tg_key, (pid, _key) in marks.items()
+        }
+        if not any(lenders.values()):
+            return strict
+    else:
+        commodities = economy.lendable_commodities(state, player_id)
+        owned = economy.spendable_trade_goods(state, player_id)
+        if commodities <= 0:
+            return strict
     with spend_scope.potential():
         loose = make()
         payable_with = payable is not None and payable()
@@ -87,6 +132,17 @@ def build(
     if loose == strict and not required:
         return strict
     required = required or (oi.has_legal_answer(loose) and not oi.has_legal_answer(strict))
+    if marks:
+        # shortcut: the conditional toggles share the form-wide required flag (the chosen-payer
+        # form has a decline); compute it per payer when a form without one needs it.
+        toggles = [
+            toggle(count, required=required, when=oi.when_in(payer_key, pid))
+            for tg_key, (pid, _key) in marks.items()
+            if (count := lenders[tg_key]) > 0
+        ]
+        merged = _merge(strict, loose, owned)
+        at = next(i for i, item in enumerate(merged) if item.get("key") == payer_key) + 1
+        return [*merged[:at], *toggles, *merged[at:]]
     return [toggle(commodities, required=required), *_merge(strict, loose, owned)]
 
 
@@ -109,6 +165,17 @@ def wrap_inputs(fn: Callable[..., Inputs]) -> Callable[..., Inputs]:
         return build(state, player_id, lambda: fn(state, registry, player_id))
 
     return run
+
+
+@contextmanager
+def payer_scope(actor_id: str, payer_id: str, params: Mapping[str, Any]) -> Iterator[None]:
+    """Scope of a payment made by the answer's chosen ``payer_id`` on the actor's action.
+
+    The registered effect wrapper opened ``actor_id``'s scope; this drops it and opts in the
+    chosen payer instead of the actor (Titan Prototype)."""
+    with spend_scope.commodities_as_trade_goods(actor_id, False):
+        with spend_scope.commodities_as_trade_goods(payer_id, spend_scope.chosen(params)):
+            yield
 
 
 def wrap_condition(fn: Callable[..., bool] | None) -> Callable[..., bool] | None:

@@ -23,16 +23,10 @@ describe("/dev/slots", () => {
     expect(
       screen.queryByRole("complementary", { name: "Activity rail placeholder" }),
     ).toBeNull();
-    expect(
-      screen.queryByRole("status", { name: "Reaction banner placeholder" }),
-    ).toBeNull();
   });
 
-  it("adds the banner and Activity rail reservations on request", () => {
-    renderPage("?banner=1&activity=1");
-    expect(
-      screen.getByRole("status", { name: "Reaction banner placeholder" }),
-    ).toBeInTheDocument();
+  it("adds the Activity rail reservation on request", () => {
+    renderPage("?activity=1");
     expect(
       screen.getByRole("complementary", { name: "Activity rail placeholder" }),
     ).toBeInTheDocument();

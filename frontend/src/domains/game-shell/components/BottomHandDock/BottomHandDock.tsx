@@ -17,7 +17,6 @@ import { useFactionColors } from "@/hooks/useFactionColors";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
 import { getActionCard } from "@/entities/lookup/actionCards";
 import { getPromissoryNoteData } from "@/entities/lookup/promissoryNotes";
-import { resolvePromissoryNoteText } from "@/entities/game/playerUtils";
 import { getRelicData } from "@/entities/lookup/relics";
 import { getExploration } from "@/entities/lookup/explorations";
 import { filterPlanetsByOcean } from "@/entities/game/planets";
@@ -50,9 +49,6 @@ import {
 import { UndoControls } from "./UndoControls";
 import { useGameState } from "@/api/useGameState";
 import { isTileQueued, queuedTileKeys } from "./queuedPlays";
-import { ReactionPauseBanner } from "./ReactionPauseBanner";
-import { HeldPlayBanner } from "./HeldPlayBanner";
-import { ReactionBannerStack } from "./ReactionBannerShell";
 import { ClaimableObjectivesBanner } from "./ClaimableObjectivesBanner";
 import { useDockCovered } from "./useDockCovered";
 import { useHandDockClear } from "./useHandDockClear";
@@ -65,15 +61,9 @@ import {
   useActionCardPlayability,
   useHandLimit,
 } from "@/api/useActionCard";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchJson } from "@/api/fetchJson";
-import { FactionComponentUseModal } from "@/domains/game-shell/components/TurnControls/FactionComponentUseModal";
-import {
-  reactionAnsweredInColumn,
-  reactionPlayables,
-  useDismissedReactionKeys,
-  type ReactionComponent,
-} from "./reactionPlayables";
+import { useQueryClient } from "@tanstack/react-query";
+import { reactionAsks } from "./reactionPlayables";
+import { useHandBusy } from "./useWindowRelease";
 import { useRelicPlayability } from "@/api/useRelics";
 import { usePromissoryPlayability } from "@/api/useFactionComponents";
 import { RelicForgePanel } from "@/domains/relics/RelicForgePanel";
@@ -397,9 +387,12 @@ export function BottomHandDock() {
     tab: HandTab;
     frontier?: boolean;
   } | null>(null);
-  // Faction component opened from a reaction banner's "Use <name>" button (T-0423):
-  // the same modal DecisionCenter opens for an available-now ability.
-  const [usingComponent, setUsingComponent] = useState<ReactionComponent | null>(null);
+  // Picking up a card or filling in its form asks an open reaction window for more time (54.11).
+  const handBusy = dragCard !== null || playingCard !== null;
+  useEffect(() => {
+    useHandBusy.setState({ busy: handBusy });
+    return () => useHandBusy.setState({ busy: false });
+  }, [handBusy]);
   // Karty akcji i notki sprawdzamy ZAWSZE (nie tylko przy otwartej zakładce): okno reakcji mija
   // z następnym krokiem gry, więc dok musi je zasygnalizować także zwinięty (RULES.md 54.8).
   const { data: playability } = useActionCardPlayability(
@@ -477,69 +470,14 @@ export function BottomHandDock() {
     () => queuedTileKeys(gameState?.queuedPlays),
     [gameState?.queuedPlays],
   );
-  // Faction components usable now (same shared query as DecisionCenter, RULES.md 62.0):
-  // the banners name them next to Pass, from this viewer's own row only (T-0423).
-  const availableNow = useQuery({
-    queryKey: ["factionComponentAvailableNow"],
-    staleTime: 0,
-    enabled: Boolean(active?.discordId),
-    queryFn: async () =>
-      (await fetchJson<{ components: ReactionComponent[] }>(
-        "/bot/faction-component/available-now",
-        "available abilities",
-      )).components,
-  });
-  // Every game step can open or close a component window.
+  // A reaction window asks this player: the hand opens on its action cards. In a battle the
+  // Decisions panel holds the cards that fit; the folded hand marks their section.
+  const askedNow = Boolean(active?.discordId && reactionAsks(gameState, active.discordId));
   useEffect(() => {
-    void availableNow.refetch();
-  }, [gameState]);
-  // "Not now" dismissals from the hand DecisionFrames are shared (reactionPlayables store):
-  // a card dismissed there stays hidden as a banner button in the same window (attempt 2).
-  const bannerDismissedKeys = useDismissedReactionKeys(active?.discordId, gameId);
-  // Named play buttons for the reaction banners, from the desk player's own playability:
-  // ready reaction cards/notes (muted ones excluded) plus available-now components. A card
-  // click runs the same `setPlayingCard` path as dropping the card; a component click opens
-  // the same use modal as DecisionCenter.
-  const bannerPlayerData = useGameData()?.playerData;
-  const bannerPlayables = useMemo(
-    () =>
-      reactionPlayables({
-        viewerId: active?.discordId ?? null,
-        actions: playability,
-        notes: notePlayability,
-        components: availableNow.data,
-        mutedCards: active?.reactionPrefs?.mutedCards,
-        dismissedKeys: bannerDismissedKeys,
-        nameOfCard: (id) => getActionCard(id)?.name,
-        nameOfNote: (id) => getPromissoryNoteData(id, noteColors)?.displayName,
-        textOfCard: (id) => getActionCard(id)?.text,
-        textOfNote: (id) => {
-          const note = getPromissoryNoteData(id, noteColors);
-          return note
-            ? resolvePromissoryNoteText(
-                note.noteData.text,
-                { color: note.color, faction: note.faction },
-                bannerPlayerData,
-              )
-            : undefined;
-        },
-        onPlayCard: (tab, id) => {
-          // No sound here: the banner button's own click already spoke.
-          setPlayingCard({ id, tab });
-        },
-        onUseComponent: setUsingComponent,
-      }),
-    [
-      active?.discordId,
-      active?.reactionPrefs?.mutedCards,
-      bannerDismissedKeys,
-      playability,
-      notePlayability,
-      availableNow.data,
-      noteColors,
-      bannerPlayerData,
-    ],
-  );
+    if (!askedNow) return;
+    if (!inBattle) setOpen(true);
+    selectTab("actions");
+  }, [askedNow]);
   // Karta, której okno minęło ostatnim krokiem (Public Disgrace): zagranie przez hold-rewind.
   const holdSeq =
     playingCard && playingCard.tab === "actions" && !playingCard.frontier
@@ -802,44 +740,6 @@ export function BottomHandDock() {
       )}
     </section>
 
-    {/* One top slot for both windows (T-0434): never two banners painted over each other. */}
-    <ReactionBannerStack
-      live={Boolean(
-        gameState?.heldPlay ||
-          gameState?.reactionPause ||
-          (gameState?.pendingWindow?.windowType === "REACTION" &&
-            !gameState.pendingWindow.isComplete &&
-            !reactionAnsweredInColumn(gameState, active.discordId)),
-      )}
-      label={
-        gameState?.heldPlay && gameState?.reactionPause
-          ? "Sabotage and reaction windows"
-          : gameState?.heldPlay
-            ? "Sabotage window"
-            : "Reaction window"
-      }
-    >
-      <HeldPlayBanner
-        viewerId={active.discordId ?? null}
-        playables={bannerPlayables}
-        playing={dragCard !== null || playingCard !== null}
-        onNeedHand={() => {
-          // In a battle the window itself holds the cards that fit; the folded hand marks their section.
-          if (!inBattle) setOpen(true);
-          selectTab("actions");
-        }}
-      />
-      <ReactionPauseBanner
-        viewerId={active.discordId ?? null}
-        playables={bannerPlayables}
-        playing={dragCard !== null || playingCard !== null}
-        onNeedHand={() => {
-          // In a battle the window itself holds the cards that fit; the folded hand marks their section.
-          if (!inBattle) setOpen(true);
-          selectTab("actions");
-        }}
-      />
-    </ReactionBannerStack>
     <ClaimableObjectivesBanner
       viewerId={active.discordId ?? null}
       objectives={hand?.claimableObjectives ?? []}
@@ -928,19 +828,6 @@ export function BottomHandDock() {
       />
     )}
 
-    {usingComponent && (
-      <FactionComponentUseModal
-        kind={usingComponent.kind}
-        componentId={usingComponent.component_id}
-        name={usingComponent.name}
-        playerId={usingComponent.player_id}
-        onClose={() => setUsingComponent(null)}
-        onDone={() => {
-          setUsingComponent(null);
-          void queryClient.invalidateQueries({ queryKey: ["factionComponentAvailableNow"] });
-        }}
-      />
-    )}
     </>
   );
 }

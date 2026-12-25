@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { promptKey, visibleAvailableNow, waitingDecisions, type AvailableNow } from "./AbilityPrompts";
 import {
-  bannerCoversPlayer,
+  reactionCoversPlayer,
   clearDismissedReactionKeys,
   dismissPromptKey,
   dismissReactionKey,
@@ -47,7 +47,7 @@ describe("visibleAvailableNow (T-0423 attempt 2: no duplicate with the banner)",
       dismissed: new Set(),
       mySeat: null,
       showAll: true,
-      hidesFor: (playerId) => bannerCoversPlayer(state, "p1", playerId),
+      hidesFor: (playerId) => reactionCoversPlayer(state, "p1", playerId),
     });
     expect(visible.map((r) => r.component_id)).toEqual(["theirs"]);
   });

@@ -21,7 +21,7 @@ export const leaveCleanView = () => useCleanViewStore.setState({ clean: false })
 export const ASKS_VIEWER = [
   "[data-decision-zone]",
   "[data-fullscreen-overlay]",
-  "[data-reaction-banner]",
+  "[data-reaction-window]",
   "[data-needs-viewer]",
   '[role="dialog"][aria-modal="true"]',
   '[role="dialog"][data-open]',

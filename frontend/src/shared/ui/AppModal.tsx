@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -23,6 +24,8 @@ type AppModalProps = ModalProps & {
    * krawędzi; klik przywraca. ``true`` = etykieta pastylki z tytułu; napis = własna etykieta.
    */
   minimizable?: boolean | string;
+  /** A new value brings the open window to the front, also from its pill: the player asked for it again. */
+  restore?: unknown;
 };
 
 /** The window's "−" control: the same button in every minimizable window and dock. */
@@ -38,16 +41,6 @@ export function MinimizeButton({ onClick }: { onClick: () => void }) {
       <IconMinus size={16} aria-hidden="true" />
     </ActionIcon>
   );
-}
-
-/**
- * Top padding of a centred (non-floating) window's frame: its own gap, but never above the
- * bottom edge of an open reaction banner (`--banner-slot-h` is 0 without one). A floating
- * decision window takes `--slot-decision-top` from its slot instead (T-0740).
- */
-function bannerClearTop(gap: string | number): string {
-  const own = typeof gap === "number" ? `${gap}px` : gap;
-  return `max(${own}, calc(var(--banner-slot-h, 0px) + 8px))`;
 }
 
 /**
@@ -126,7 +119,8 @@ export function useWindowStack(shown: boolean, label: string, minimizable: boole
     () => (front ? order.filter((e) => e.id !== windowId && e.minimizable) : []),
     [front, order, windowId],
   );
-  return { waiting, waitingBehind, front, raise: () => raiseWindow(windowId) };
+  const raise = useCallback(() => raiseWindow(windowId), [windowId]);
+  return { waiting, waitingBehind, front, raise };
 }
 
 /** Header handle of the front window: one per minimizable window waiting behind it. */
@@ -166,13 +160,13 @@ function isTypingFocus(el: Element | null): boolean {
  * Move keyboard focus into a just-restored dialog (T-0462). Returns whether focus ended up
  * inside it. A restore the player did not cause by clicking the chip/pill - the window in
  * front closed and this one took its place - must not pull focus out of a field the player
- * is typing in, nor out of the reaction banner (`[data-reaction-banner]`).
+ * is typing in, nor out of a reaction in the Decisions panel (`[data-reaction-window]`).
  */
 function focusRestoredDialog(dialog: HTMLElement): boolean {
   const active = document.activeElement;
   if (active instanceof Node && dialog.contains(active)) return true;
   if (isTypingFocus(active)) return false;
-  if (active instanceof HTMLElement && active.closest("[data-reaction-banner]")) return false;
+  if (active instanceof HTMLElement && active.closest("[data-reaction-window]")) return false;
   dialog.focus();
   if (document.activeElement !== dialog) {
     dialog
@@ -197,6 +191,7 @@ export function AppModal({
   classNames = {},
   styles: slotStyles = {},
   minimizable,
+  restore,
   title,
   opened,
   yOffset = "calc(5dvh / var(--ui-scale))",
@@ -218,6 +213,14 @@ export function AppModal({
   const stackLabel = typeof label === "string" ? label : "Window";
   const inStack = floating && opened && !(canMinimize && minimized);
   const { waiting, waitingBehind, front, raise } = useWindowStack(inStack, stackLabel, canMinimize);
+
+  const restored = useRef(restore);
+  useEffect(() => {
+    if (restored.current === restore) return;
+    restored.current = restore;
+    setMinimized(false);
+    raise();
+  }, [restore, raise]);
 
   // Restoring a waiting/minimized window (chip click, pill restore, or the window in front
   // closing) must move keyboard focus into it (T-0462): today focus drops to the body, so
@@ -261,12 +264,10 @@ export function AppModal({
       minimizeButton
     );
 
-  // The window starts below an open reaction banner (`--banner-slot-h`, ReactionBannerShell):
-  // the top slot is never covered (layout rule 2026-12-09, T-0434). Full-screen windows keep it.
   // A floating decision window takes its place from the `decision` slot instead
   // (`styles/windowSlots.css`, `.window-slot-decision`, T-0740): the centre column, below the
-  // top bar and the banner, above the measured hand; no inline padding may override it.
-  const top = bannerClearTop(centered ? "var(--ds-space-md)" : yOffset);
+  // top bar, above the measured hand; no inline padding may override it.
+  const top = centered ? "var(--ds-space-md)" : typeof yOffset === "number" ? `${yOffset}px` : yOffset;
   const inner = props.fullScreen
     ? slotStyles.inner
     : floating

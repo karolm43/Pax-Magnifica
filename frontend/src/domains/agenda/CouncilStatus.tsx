@@ -1,7 +1,6 @@
 import type { CSSProperties } from "react";
 import type { AgendaPhaseData } from "@/entities/data/types";
 import { useCanActAs } from "@/domains/network/useNetworkMe";
-import { reactionBannerSlot } from "@/domains/game-shell/components/BottomHandDock/ReactionBannerShell";
 import { HelpPopover } from "@/domains/tutorial/HelpPopover";
 import type { MicroHelp } from "@/domains/tutorial/microHelps";
 import { CircularFactionIcon } from "@/shared/ui/CircularFactionIcon";
@@ -81,8 +80,6 @@ export function CouncilStatus({
         ) : null}
         <HelpPopover help={councilHelp(agenda)} position="top" />
       </div>
-      {/* An open reaction or Sabotage window takes the place of the sentence (ReactionBannerShell). */}
-      <div ref={reactionBannerSlot} className={styles.bannerSlot} />
     </div>
   );
 }

@@ -1,27 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { DEFAULT_GAME_ID } from "@/config";
 import { useGameState } from "@/api/useGameState";
 import { useGameData } from "@/state/useGameContext";
 import { usePlayerLook } from "@/domains/invasion/invasionUi";
-import { isHit, type DiceGroup } from "@/domains/battle/diceRoll";
+import type { DiceGroup } from "@/domains/battle/diceRoll";
 import { useDiceStage } from "./diceStage";
-import { latestTableRollSeq, pendingTableRolls } from "./tableRolls";
-import { buttonClass } from "@/ds";
-import styles from "./TableRoll.module.css";
+import { latestTableRollSeq, pendingTableRolls, useTableRollNews } from "./tableRolls";
 
 /** Przerwa po wylądowaniu kości, zanim poleci rzut następnego gracza (czas na odczyt wyniku). */
 const NEXT_ROLL_GAP_MS = 1500;
-
-type Toast = {
-  seq: number;
-  who: string;
-  label: string;
-  summary: string;
-  hits: number;
-  total: number;
-};
 
 /**
  * Rzuty kośćmi spoza walki (The Fracture, karty akcji…): silnik zapisuje je w
@@ -39,7 +27,6 @@ export function TableRollWatcher() {
   const throwDice = useDiceStage((s) => s.throwDice);
   const seq = latestTableRollSeq(gameState);
   const seen = useRef<number | undefined>(undefined);
-  const [toast, setToast] = useState<Toast | null>(null);
   const timers = useRef<number[]>([]);
 
   useEffect(() => {
@@ -72,61 +59,30 @@ export function TableRollWatcher() {
         hitValues: roll.hitValues,
       };
       const { pauseMs } = throwDice({ left: [group], leftRgb: who.rgb });
-      // The engine counted the hits (per-owner modifiers may differ from any single die read).
-      const hits = roll.hits ?? roll.dice.filter((v) => isHit(group, v)).length;
+      const last = index + 1 >= rolls.length;
       timers.current.push(
         window.setTimeout(
-          () =>
-            setToast({
-              seq: roll.seq,
-              who: who.name,
-              label: roll.label,
-              summary: roll.summary,
-              hits,
-              total: roll.dice.length,
-            }),
+          () => useTableRollNews.setState((s) => ({ landed: [...s.landed, roll], rolling: !last })),
           pauseMs,
         ),
-        window.setTimeout(
-          () => setToast((t) => (t?.seq === roll.seq ? null : t)),
-          pauseMs + 7000,
-        ),
       );
-      if (index + 1 < rolls.length) {
+      if (!last) {
         timers.current.push(
           window.setTimeout(() => play(index + 1), pauseMs + NEXT_ROLL_GAP_MS),
         );
       }
     };
+    useTableRollNews.setState({ rolling: true });
     play(0);
   }, [gameState, seq, gameData, look, throwDice]);
 
   useEffect(() => {
     const pending = timers.current;
-    return () => pending.forEach((t) => window.clearTimeout(t));
+    return () => {
+      pending.forEach((t) => window.clearTimeout(t));
+      useTableRollNews.setState({ landed: [], rolling: false });
+    };
   }, []);
 
-  if (!toast) return null;
-  return createPortal(
-    <div
-      className={styles.toast}
-      data-success={toast.hits > 0 || undefined}
-      role="status"
-    >
-      <span className={styles.text}>
-        <b>
-          {toast.who}: {toast.label}
-        </b>
-        <small>{toast.summary}</small>
-      </span>
-      <button
-        type="button"
-        className={buttonClass("default", "md")}
-        onClick={() => setToast(null)}
-      >
-        OK
-      </button>
-    </div>,
-    document.body,
-  );
+  return null;
 }

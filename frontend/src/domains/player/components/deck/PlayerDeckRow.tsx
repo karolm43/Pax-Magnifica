@@ -20,6 +20,7 @@ import { StrategyCard } from "@/domains/player/components/StrategyCard";
 import { NeedsToFollow } from "@/domains/player/components/NeedsToFollow";
 import { Neighbors } from "@/domains/player/components/Neighbors";
 import { Breakthrough } from "@/domains/player/components/Breakthrough/Breakthrough";
+import { PromiseCards } from "@/domains/player/components/PromiseCard/PromiseCard";
 import { PromissoryNote } from "@/domains/player/components/PromissoryNote";
 import { Ability } from "@/domains/player/components/Ability";
 import { Tech } from "@/domains/player/components/Tech";
@@ -350,6 +351,7 @@ export const PlayerDeckRow = memo(function PlayerDeckRow({
           minColumns={objectiveColumns}
           minRows={rackRows}
         />
+        <PromiseCards playerId={player.discordId} />
       </Lane>
 
       <Lane lane="tech" className={styles.lcTech}>

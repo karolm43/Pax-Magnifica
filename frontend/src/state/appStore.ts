@@ -95,8 +95,8 @@ const DEFAULT_SETTINGS: Settings = {
   seatRotationSide: "top",
   showPlayerHands: true,
   showMyHand: true,
-  // "What just happened" (RecentActivity) starts collapsed in decision windows and
-  // reaction banners; opening it once keeps it open in this browser (T-0424).
+  // "What just happened" (RecentActivity) starts collapsed in decision windows;
+  // opening it once keeps it open in this browser (T-0424).
   showRecentActivity: false,
   chessClockEnabled: false,
   chessClockMinutes: 120,
@@ -383,6 +383,17 @@ type AppStore = {
   transactionOpen: boolean;
   setTransactionOpen: (open: boolean) => void;
   toggleTransaction: () => void;
+  /**
+   * What the viewer wants from one other player (T-0889), set by the portrait menu. The window of that
+   * topic takes the player over and calls `endTalk`; the promise form stays open until then.
+   */
+  playerTalk: { partner: string; topic: "message" | "trade" | "promise" | "boost" } | null;
+  /** Also opens the chat or the transaction window when the topic lives there. */
+  talkTo: (partner: string, topic: "message" | "trade" | "promise" | "boost") => void;
+  endTalk: () => void;
+  /** Transaction windows on screen, whoever opened them: a talk goes to that one instead of opening another. */
+  transactionWindows: number;
+  countTransactionWindow: (change: 1 | -1) => void;
   /** TurnControls reports whether its Transaction button is currently enabled. */
   transactionAvailable: boolean;
   setTransactionAvailable: (available: boolean) => void;
@@ -533,10 +544,8 @@ type AppStore = {
   notice: {
     text: string;
     kind: "error" | "info";
-    /** Auto-dismiss override in ms (window-result notices: 4000, click-through). */
-    ttlMs?: number;
   } | null;
-  setNotice: (text: string, kind?: "error" | "info", ttlMs?: number) => void;
+  setNotice: (text: string, kind?: "error" | "info") => void;
   clearNotice: () => void;
 
   /*
@@ -828,6 +837,16 @@ export const useAppStore = create<AppStore>((set, get) => {
     setTransactionOpen: (open: boolean) => set({ transactionOpen: open }),
     toggleTransaction: () =>
       set((s) => (s.transactionAvailable ? { transactionOpen: !s.transactionOpen } : {})),
+    playerTalk: null,
+    talkTo: (partner, topic) =>
+      set((s) => ({
+        playerTalk: { partner, topic },
+        ...(topic === "message" && { chatOpen: true }),
+        ...(topic === "trade" && s.transactionWindows === 0 && { transactionOpen: true }),
+      })),
+    transactionWindows: 0,
+    countTransactionWindow: (change) => set((s) => ({ transactionWindows: s.transactionWindows + change })),
+    endTalk: () => set({ playerTalk: null }),
     transactionAvailable: false,
     setTransactionAvailable: (available: boolean) => set({ transactionAvailable: available }),
     isSpectator: false,
@@ -993,8 +1012,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     setEffectMoveDrag: (key) => set({ effectMoveDrag: key }),
 
     notice: null,
-    setNotice: (text, kind = "error", ttlMs) =>
-      set({ notice: ttlMs === undefined ? { text, kind } : { text, kind, ttlMs } }),
+    setNotice: (text, kind = "error") => set({ notice: { text, kind } }),
     clearNotice: () => set({ notice: null }),
 
     isDraggingUnit: false,
@@ -1089,7 +1107,7 @@ export type Settings = {
   showPlayerHands: boolean;
   /** Network game (RULES.md 44.8): send my pointer and the pieces I hold to the others. */
   showMyHand: boolean;
-  /** "What just happened" starts open in decision windows / reaction banners (T-0424). */
+  /** "What just happened" starts open in decision windows (T-0424). */
   showRecentActivity: boolean;
   /*
    * Zegar szachowy (RULES.md 58): pula minut na gracza + dodatek (s) za zakończoną turę.

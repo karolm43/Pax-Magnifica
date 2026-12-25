@@ -235,7 +235,6 @@ export function CouncilWindow({
       className={styles.overlay}
       // Full-screen window: the hand dock collapses to a strip, and the window reserves its space.
       data-fullscreen-overlay=""
-      // Reaction banners sit in the status row, notices beside the card (their CSS reads this).
       data-council=""
       {...tutorialTarget("agenda-window")}
       // A phase window (U3): the Decisions centre waits as "+N" and does not cover the Ballot.

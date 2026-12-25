@@ -15,6 +15,8 @@ type Props = {
   playerId: string;
   onClose: () => void;
   onDone: () => void;
+  /** The reaction window this form was opened in is over. */
+  over?: boolean;
 };
 
 const STATUS_COPY: Record<string, string> = {
@@ -52,6 +54,7 @@ export function FactionComponentUseModal({
   playerId,
   onClose,
   onDone,
+  over,
 }: Props) {
   const form = useFactionComponentForm(kind, componentId, playerId);
   const { playFactionComponent, claimLeaderUnlock } = useBoardEditor();
@@ -135,6 +138,7 @@ export function FactionComponentUseModal({
           : undefined
       }
       onClose={onClose}
+      over={over}
     />
   );
 }

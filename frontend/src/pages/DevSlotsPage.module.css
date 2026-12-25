@@ -72,7 +72,7 @@
 .rail {
   position: fixed;
   z-index: var(--z-floating-panel);
-  top: max(var(--map-viewport-top), var(--banner-slot-h, 0px));
+  top: var(--map-viewport-top);
   right: 0;
   bottom: 0;
   display: flex;
@@ -86,11 +86,6 @@
   font-size: var(--text-data);
   text-align: center;
   pointer-events: none;
-}
-
-.bannerText {
-  color: var(--ds-ink-hi);
-  font-size: var(--text-data);
 }
 
 /* Placeholder chrome on top of whichever real default class the box carries. */

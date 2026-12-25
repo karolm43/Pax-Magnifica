@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TurnActions } from "@/domains/game-shell/components/TurnControls/useTurnActions";
 import type { StrategyPicker } from "@/shared/ui/StrategyCardPicker/useStrategyPicker";
@@ -57,6 +57,17 @@ describe("the seal at the end of the turn (T-0881)", () => {
     show({ turnEndedEarly: true, endLabel: "Finish turn" });
     expect(seal(/^Finish turn/)).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByRole("button", { name: /^Pass/ })).toBeNull();
+  });
+
+  it("a reaction window: everybody reads that the game waits for reactions, nobody for whom", () => {
+    show({ reactionOpen: true, tookAction: true }, { endTurn: true });
+    expect(seal(/^End turn/)).toHaveTextContent("Waiting for reactions");
+    fireEvent.click(seal(/^End turn/));
+    expect(endTurn).not.toHaveBeenCalled();
+    cleanup();
+    const blue = { discordId: "p2", faction: "hacan", color: "blue" };
+    show({ reactionOpen: true, isAction: false, isTurnPlayer: false, players: [blue], gameState: { activeTurnPlayer: "blue" } });
+    expect(screen.getByText("waits for reactions")).toBeVisible();
   });
 
   it("the last action is done and no window opened: End turn, the expedition is named", () => {

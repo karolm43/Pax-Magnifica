@@ -2,14 +2,13 @@
  * T-0741 — geometric e2e for the window slot layout (T-0740).
  *
  * /dev/slots renders every slot of WINDOW_SLOTS through its real default-place path
- * (T-0739), with optional placeholders for the reaction banner (?banner=1) and the Activity
- * rail (?activity=1), and the closed-chat launcher in the chat slot (?chat=closed, T-0760). At
- * the four supported viewports x six banner/rail/chat combinations this spec measures the
+ * (T-0739), with an optional placeholder for the Activity rail (?activity=1), and the closed-chat
+ * launcher in the chat slot (?chat=closed, T-0760). At the four supported viewports x three
+ * rail/chat combinations this spec measures the
  * rectangles only (no screenshots):
  *
  *   (a) every slot box is inside the viewport;
- *   (b) its top is at or below `max(--map-viewport-top, --banner-slot-h)` (the banner variable
- *       is the banner slot's bottom edge, not a sum - T-0740 correction);
+ *   (b) its top is at or below `--map-viewport-top`;
  *   (c) its bottom is at or above the hand-dock clearance (`--hand-dock-clear` from the bottom);
  *   (d) two boxes intersect only when the pair is in EXCLUSIVE_SLOT_PAIRS or is the `decision`
  *       box over a slot of DECISION_MAY_COVER (both lists are read from the source module);
@@ -31,6 +30,9 @@
  * calls `resetAllWindowPositions()` through the page - the same function Settings > Display >
  * "Reset window positions" calls - and asserts it is back at its default rect.
  *
+ * A third test (T-0908) opens a real battle with a playable card: the battle stands in the same place
+ * with and without the reaction, and with a notice at the top, which covers no decision.
+ *
  * Runs on the main e2e config (`playwright.config.ts`): its own backend :8100 / frontend :5273,
  * never :8000/:5173 or `saves/`.
  */
@@ -39,11 +41,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { createScenario, dismissStartOverlays } from "./tacticalScenario";
 import { slotStorageKey } from "../src/shared/layout/windowSlots";
 import {
   EXPECTED_DECISION_MIN_EDGE_CLAMP,
   evaluateDecisionEdgeClampDrift,
   evaluateSlotFacts,
+  rectsIntersect,
   type SlotLayoutFailure,
   type SlotPageFacts,
 } from "./audit/windowChecks";
@@ -63,11 +67,8 @@ const VIEWPORTS = [
 // the rail combos with the wider open panel are already covered above.
 const QUERIES = [
   "",
-  "?banner=1",
   "?activity=1",
-  "?banner=1&activity=1",
   "?chat=closed",
-  "?chat=closed&banner=1",
 ] as const;
 
 /** Summary entry schema read by gate row E (T-0749). */
@@ -87,14 +88,6 @@ async function waitForSlotsReady(page: Page): Promise<void> {
     null,
     { timeout: 15_000 },
   );
-  if (new URL(page.url()).searchParams.get("banner") === "1") {
-    await page.waitForFunction(
-      () =>
-        document.documentElement.style.getPropertyValue("--banner-slot-h") !== "",
-      null,
-      { timeout: 15_000 },
-    );
-  }
   await page.evaluate(async () => {
     await document.fonts.ready;
     await new Promise<void>((resolve) => {
@@ -159,7 +152,6 @@ async function collectSlotFacts(page: Page): Promise<SlotPageFacts> {
         height: window.innerHeight / scale,
       },
       viewportTopCss: probe("var(--map-viewport-top)"),
-      bannerSlotCss: probe("var(--banner-slot-h, 0px)"),
       handDockClearCss: probe("var(--hand-dock-clear)"),
       activityWCss: probe("var(--activity-w)"),
       decisionMinCss: probe("var(--slot-decision-min)"),
@@ -207,7 +199,7 @@ function writeSummary(
 }
 
 test.describe("window slot layout (T-0741)", () => {
-  test("no slot leaves the viewport, covers the bar, banner slot or hand dock, or overlaps a coexisting slot", async ({
+  test("no slot leaves the viewport, covers the bar or hand dock, or overlaps a coexisting slot", async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -289,6 +281,87 @@ test.describe("window slot layout (T-0741)", () => {
         actualEdgeClamp.length > 0 ? actualEdgeClamp.join(", ") : "none"
       })`,
     ).toEqual(expectedEdgeClamp);
+  });
+
+  test("a reaction leaves the battle where it was, and the notice covers no decision (T-0908)", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await createScenario(page);
+    // The start overlays go before the battle: their "Skip" has the name of the reaction's own button.
+    await page.addInitScript(() => localStorage.setItem("tutorial:tips-off", "1"));
+    await page.goto("/game");
+    await dismissStartOverlays(page);
+    // Both fleets already stand in the active system, and I hold a card for the start of a combat round.
+    const { state } = (await (await page.request.get("/bot/state")).json()) as {
+      state: {
+        active_combat: unknown;
+        systems: Record<string, unknown>;
+        players: Record<string, { private: { action_cards: string[] } }>;
+      };
+    };
+    state.players.p1.private.action_cards = ["mb1"];
+    state.systems["101"] = {
+      position: "101",
+      system_id: "110",
+      space_units: { p1: { dreadnought: 2 }, p2: { cruiser: 1 } },
+      planet_units: {},
+      planet_owners: {},
+      command_tokens: [],
+    };
+    const send = async (method: "post" | "put", path: string, data: unknown) => {
+      const response = await page.request[method](`/bot${path}`, { data });
+      expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    };
+    await send("put", "/state", state);
+    await send("post", "/tactical/activate", { position: "101" });
+    for (let step = 0; step < 4; step += 1) {
+      const now = (await (await page.request.get("/bot/state")).json()) as { state: typeof state };
+      if (now.state.active_combat) break;
+      await send("post", "/tactical/step/next", {});
+    }
+
+    const battle = page.getByRole("dialog", { name: /^Space combat:/ });
+    await expect(battle).toBeVisible({ timeout: 30_000 });
+    const places = () =>
+      battle.evaluate((window) =>
+        [
+          window,
+          ...Array.from(window.querySelectorAll('[aria-label^="Attacker:"], [aria-label^="Defender:"]')),
+        ].map((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return [x, y, width, height].map(Math.round);
+        }),
+      );
+
+    const reaction = battle.getByRole("status", { name: "Reaction window" });
+    await expect(reaction.getByRole("button", { name: /^Play Morale Boost/ })).toBeVisible();
+    // The fleets fly in: measure once nothing moves any more.
+    let last = "";
+    await expect
+      .poll(async () => {
+        const before = last;
+        last = JSON.stringify(await places());
+        return last === before;
+      }, { intervals: [400] })
+      .toBe(true);
+    const withReaction = await places();
+    expect(withReaction.length).toBeGreaterThanOrEqual(3);
+
+    // A notice at the top, over the battle: it is shown, and it lies on no decision.
+    await page.evaluate(`(async () => {
+      const { useAppStore } = await import("/src/state/appStore.ts");
+      useAppStore.getState().setNotice("A notice for the layout check.", "info");
+    })()`);
+    const notice = page.locator("[data-notice-area] > *");
+    await expect(notice).toBeVisible();
+    const [box, decision] = [(await notice.boundingBox())!, (await reaction.boundingBox())!];
+    expect(rectsIntersect(box, decision), "the notice lies on the reaction").toBe(false);
+    expect(await places()).toEqual(withReaction);
+    await expect(notice).toBeHidden();
+
+    await reaction.getByRole("button", { name: "Pass", exact: true }).click();
+    await expect(reaction).toBeHidden();
+    expect(await places()).toEqual(withReaction);
   });
 
   test("the decision box drag persists and the Settings reset returns it to its default rect", async ({

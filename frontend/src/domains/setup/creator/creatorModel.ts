@@ -2,7 +2,7 @@
  * Pure helpers of the lobby creator (R44.5c, T-0533): the value the creator edits,
  * the local rules (Milty seats six, a shrunken table clamps the fixed speaker, map
  * modes), and the read-only settings summary the lobby shows everyone. No React
- * here — `LobbyCreator.tsx` wires these to controls, `SettingsColumn.tsx` renders
+ * here — `LobbyCreator.tsx` wires these to controls, `SettingsStrip.tsx` renders
  * the summary lines.
  */
 import { PAX_VERSION_LABEL } from "@/entities/data/officialSources";

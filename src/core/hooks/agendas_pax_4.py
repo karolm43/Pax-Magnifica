@@ -635,8 +635,8 @@ def _affirmation_note_inputs(
 ) -> list[Input]:
     receiver = str(ctx.get("receiver") or "")
     if pid not in state.players or receiver not in state.players:
-        return []
-    return agenda_tally.note_choice(state, registry, pid, receiver)
+        return agenda_tally.no_note_inputs()
+    return agenda_tally.note_choice(state, registry, pid, receiver) or agenda_tally.no_note_inputs()
 
 
 @on_event(
@@ -1937,8 +1937,8 @@ def _defense_note_choice_inputs(
 ) -> list[Input]:
     receiver = str(ctx.get("receiver") or "")
     if receiver not in state.players or pid not in state.players:
-        return []
-    return agenda_tally.note_choice(state, registry, pid, receiver)
+        return agenda_tally.no_note_inputs()
+    return agenda_tally.note_choice(state, registry, pid, receiver) or agenda_tally.no_note_inputs()
 
 
 @on_event(

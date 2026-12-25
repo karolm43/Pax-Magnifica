@@ -1,0 +1,78 @@
+/* The selected seat's controls (T-0882): one reserved block under the seats. */
+
+.editor {
+  flex: none;
+  min-height: 104px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 2px solid var(--pc);
+  background: var(--ds-ground-2);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-sm);
+  min-height: var(--ds-btn-h-xs);
+}
+
+.title {
+  margin: 0;
+  font: 700 var(--text-title) / var(--lh-xs) var(--ds-font-display);
+  color: var(--ds-ink-hi);
+}
+
+.group {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+
+.fields {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.field {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fieldLabel {
+  font-size: var(--text-meta);
+  line-height: var(--lh-xs);
+  color: var(--ds-ink-lo);
+}
+
+.input {
+  width: 100%;
+  height: var(--ds-btn-h-sm);
+  box-sizing: border-box;
+  padding: 2px 8px;
+  border: 1px solid var(--ds-h22);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-socket);
+  color: var(--ds-ink-hi);
+  font: var(--ds-fz-sm) var(--ds-font-text);
+}
+
+.input:focus-visible {
+  outline: var(--ds-focus-ring);
+  outline-offset: 1px;
+}
+
+.hint {
+  flex: 1;
+  margin: 0;
+  align-self: center;
+  font-size: var(--ds-fz-sm);
+  color: var(--ds-ink);
+}

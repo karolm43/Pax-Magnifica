@@ -1,0 +1,129 @@
+/*
+ * Login and invite (T-0882): the main menu without its menu. The same artwork, the same dark
+ * glass from the right edge, the same wordmark; the form stands in the menu's column.
+ */
+
+.scene {
+  min-height: calc(100dvh / var(--ui-scale));
+  display: grid;
+  background:
+    linear-gradient(
+      270deg,
+      color-mix(in srgb, var(--ds-page) 94%, transparent),
+      color-mix(in srgb, var(--ds-page) 84%, transparent) 30%,
+      transparent 62%
+    ),
+    url("/static/extra/main_menu.jpg") 30% center / cover no-repeat,
+    var(--ds-page);
+  color: var(--ds-ink);
+  font: var(--ds-fz-md) / var(--ds-lh-md) var(--ds-font-text);
+}
+
+.column {
+  justify-self: end;
+  align-self: center;
+  width: min(520px, 100%);
+  box-sizing: border-box;
+  margin-right: clamp(0px, calc(5vw / var(--ui-scale)), 120px);
+  padding: 32px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.column p {
+  margin: 0;
+}
+
+.brand {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  text-align: right;
+}
+
+.logo {
+  composes: menuTitle from "../../pages/StartScreen.module.css";
+}
+
+/* Two classes: the composed title must lose whatever the order of the files. */
+.brand .logo {
+  margin-block: 0.3em 0.24em;
+  font-size: 9.6cqi;
+  white-space: nowrap;
+  text-indent: 0;
+  transform-origin: right center;
+}
+
+.rule {
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(270deg, var(--ds-cta), transparent);
+}
+
+.tagline {
+  font: var(--ds-fz-sm) / 1.4 var(--ds-font-display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ds-cta);
+}
+
+.title {
+  margin: 0 0 6px;
+  font: 700 var(--ds-h2) / 1.2 var(--ds-font-display);
+  color: var(--ds-ink-hi);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label {
+  font-weight: 600;
+  color: var(--ds-ink-hi);
+}
+
+.input {
+  height: 50px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid var(--ds-h35);
+  border-radius: var(--ds-radius-md);
+  background: color-mix(in srgb, var(--ds-socket) 88%, transparent);
+  color: var(--ds-ink-hi);
+  font: var(--ds-fz-lg) var(--ds-font-text);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--ds-red-5);
+}
+
+.input:focus-visible,
+.submit:focus-visible {
+  outline: var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-gap);
+}
+
+.column .error {
+  color: var(--ds-red-3);
+}
+
+.submit {
+  min-height: 52px;
+  margin-top: 6px;
+  font-size: var(--ds-fz-lg);
+}
+
+.foot {
+  font-size: var(--ds-fz-sm);
+}

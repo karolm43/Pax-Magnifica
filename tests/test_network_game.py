@@ -12,7 +12,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from src.api.actor import ACTOR_HEADER
 from src.api.app import create_app
-from src.api.seats import SEAT_TOKEN_HEADER
+from src.api.seats import SEAT_TOKEN_HEADER, SeatRegistry
 from src.core.event_store import EventStore
 from src.core.game_state import (
     ExplorationState,
@@ -20,6 +20,7 @@ from src.core.game_state import (
     GameState,
     Phase,
     PlayerState,
+    ReactionPause,
 )
 from src.core.registry import StaticDataRegistry
 from src.core.visibility import HIDDEN_CARD, project_strict
@@ -258,11 +259,10 @@ def test_websocket_requires_token_and_sends_own_projection(client: TestClient) -
         assert players["p2"]["private"]["action_cards"] == []
         # Broadcast po akcji to tani sygnał zmiany (H10), bez stanu — nic nie wycieka;
         # projekcja per widz nadal dotyczy odpowiedzi HTTP i pierwszej koperty socketu.
-        # Po akcji idą dwa sygnały: mapa (natychmiast) i zmiana stanu (po zwolnieniu locka).
+        # Po akcji idą dwa sygnały, oba po zwolnieniu locka: zmiana stanu, potem mapa (T-0895).
         client.post("/turn/pass", headers=_as(token))
-        assert ws.receive_json()["type"] == "map"
-        pushed = ws.receive_json()
-        assert pushed["type"] == "changed"
+        pushed = [ws.receive_json(), ws.receive_json()]
+        assert [message["type"] for message in pushed] == ["changed", "map"]
         assert P2_SECRET not in str(pushed)
 
 
@@ -337,6 +337,259 @@ def test_kicked_member_loses_access(registry: StaticDataRegistry) -> None:
     client.post(f"/lobby/kick/{joined['member_id']}")
     res = client.get("/state", headers={SEAT_TOKEN_HEADER: joined["token"], **REMOTE})
     assert res.status_code == 401
+
+
+def _seated_guest(registry: StaticDataRegistry) -> tuple[TestClient, dict[str, str]]:
+    """A running network game of the host (p1) and Ania (p2); returns her join answer."""
+    client = enter_client(create_app(registry=registry, store=EventStore(":memory:")))
+    client.post("/lobby/open")
+    joined = client.post("/lobby/join", json={"name": "Ania"}, headers=REMOTE).json()
+    players = [{"faction_id": "sol"}, {"faction_id": "arborec"}]
+    assert client.post("/game/new", json={"players": players}).status_code == 200
+    seated = client.post(
+        "/lobby/assign", json={"assignments": {"p1": "host", "p2": joined["member_id"]}}
+    )
+    assert seated.status_code == 200, seated.text
+    return client, joined
+
+
+def test_rotate_then_kick_ends_both_links(registry: StaticDataRegistry) -> None:
+    """T-0895: the new link belongs to the same person, so a kick ends it too."""
+    client, joined = _seated_guest(registry)
+    old = joined["token"]
+    assert client.post("/network/seats/p2/rotate").status_code == 200
+    new = _tokens(client)["p2"]
+
+    def status(token: str) -> int:
+        return client.get("/state", headers={**_as(token), **REMOTE}).status_code
+
+    assert new != old
+    assert (status(old), status(new)) == (401, 200)
+    lobby = client.get("/lobby").json()
+    assert lobby["members"][0]["player_id"] == "p2"  # still Ania's seat, not a stranger's
+    client.post(f"/lobby/kick/{joined['member_id']}")
+    assert (status(old), status(new)) == (401, 401)
+
+
+def test_kick_after_two_rotations_and_a_reload() -> None:
+    registry = SeatRegistry(network=True, now=lambda: 0.0)
+    member = registry.join("Ania")
+    registry.bind({"p2": member.member_id})
+    first = registry.rotate("p2")
+    loaded = SeatRegistry(network=True, now=lambda: 0.0, saved=registry.to_json())
+    second = loaded.rotate("p2")
+    assert loaded.resolve(first) is None
+    seated = loaded.resolve(second)
+    assert seated is not None and seated.member_id == member.member_id
+    loaded.kick(member.member_id)
+    assert loaded.resolve(second) is None
+
+
+def _seats_of_a_running_game() -> tuple[SeatRegistry, dict[str, str]]:
+    """Host p1, Ania p2, Bartek p3, a bot p4; the host opened the invitations, so every seat has
+    a link. Returns the member ids by name."""
+    seats = SeatRegistry(network=True, now=lambda: 0.0)
+    slots = [_slot("Host"), _slot(""), _slot(""), _slot("Bot", "BOT")]
+    seats.set_draft({"slots": slots, "mapString": "", "step": 0})
+    members = {name: seats.join(name).member_id for name in ("Ania", "Bartek")}
+    seats.bind_from_draft()
+    seats.mark_game_started()
+    seats.seat_tokens(["p1", "p2", "p3", "p4"])
+    return seats, members
+
+
+def _reload(
+    seats: SeatRegistry, *, old_code: bool, rotated: dict[str, str] | None = None
+) -> SeatRegistry:
+    """The registry after a restart; ``old_code`` = the file as written before T-0895, where
+    ``rotated`` seats have a new link and their players still the old one."""
+    file = json.loads(seats.to_json())
+    if old_code:
+        del file["links_follow_members"]
+        file["seats"].update(rotated or {})
+    return SeatRegistry(
+        network=True, now=lambda: 0.0, saved=json.dumps(file), game_in_progress=True
+    )
+
+
+def test_a_link_rotated_by_the_old_code_is_repaired_and_ends_with_a_kick() -> None:
+    """Attempt 2: the draft says whose seat it is, so the player keeps the new link."""
+    seats, members = _seats_of_a_running_game()
+    links = seats.existing_seat_tokens(["p1", "p2", "p3", "p4"])
+    old, new = links["p2"], "link-rotated-by-the-old-code"
+    loaded = _reload(seats, old_code=True, rotated={"p2": new})
+    for registry in (loaded, _reload(loaded, old_code=False)):  # repaired for good
+        ania = registry.resolve(new)
+        assert ania is not None
+        assert (ania.player_id, ania.member_id) == ("p2", members["Ania"])
+        assert registry.resolve(old) is None  # possibly leaked: dead, also for the lobby
+        for player_id in ("p1", "p3", "p4"):  # the host, the other guest and the bot
+            other = registry.resolve(links[player_id])
+            assert other is not None and other.player_id == player_id
+        registry.kick(members["Ania"])
+        assert registry.resolve(new) is None and registry.resolve(old) is None
+
+
+def test_old_links_without_a_known_owner() -> None:
+    """Attempt 2: invited LAN seats stay; a rotated link nobody can claim expires."""
+    invited = SeatRegistry(network=True, now=lambda: 0.0)
+    links = invited.seat_tokens(["p1", "p2"])
+    invited.mark_game_started()
+    loaded = _reload(invited, old_code=True)
+    assert loaded.existing_seat_tokens(["p1", "p2"]) == links
+
+    # Seated without the setup draft, and the seat of Ania rotated: nobody knows whose it is.
+    seats = SeatRegistry(network=True, now=lambda: 0.0)
+    ania, bartek = seats.join("Ania"), seats.join("Bartek")
+    seats.bind({"p1": "host", "p2": ania.member_id, "p3": bartek.member_id})
+    seats.mark_game_started()
+    links = seats.seat_tokens(["p1", "p2", "p3"])
+    loaded = _reload(seats, old_code=True, rotated={"p2": "rotated"})
+    assert loaded.resolve("rotated") is None
+    without_seat = loaded.resolve(ania.token)
+    assert without_seat is not None and without_seat.player_id is None  # not back in the seat
+    assert loaded.existing_seat_tokens(["p1", "p3"]) == {"p1": links["p1"], "p3": links["p3"]}
+
+
+def test_a_lan_file_is_repaired_once() -> None:
+    """Attempt 3: a LAN server never hears of a host account. The first start still finishes the
+    repair, so the invitations the host sends afterwards survive the next start."""
+    seats = SeatRegistry(network=True, now=lambda: 0.0)
+    ania = seats.join("Ania", account_id=5)  # logged in, but the table has no host account
+    seats.bind({"p1": "host", "p2": ania.member_id})
+    seats.mark_game_started()
+    seats.seat_tokens(["p1", "p2", "p3"])
+    first = _reload(seats, old_code=True, rotated={"p2": "rotated"})
+    assert first.resolve("rotated") is None
+    assert json.loads(first.to_json())["links_follow_members"] is True
+    invited = first.seat_tokens(["p1", "p2", "p3"])
+    second = _reload(first, old_code=False)
+    assert second.existing_seat_tokens(["p1", "p2", "p3"]) == invited
+
+
+@pytest.mark.parametrize("host_blocked", [False, True])
+def test_a_repair_that_was_interrupted_goes_on_at_the_next_start(host_blocked: bool) -> None:
+    """Attempt 3: a table of the hub is loaded, saved and stopped before its host is named."""
+    host_id, waiting_id = 7, 9
+    seats = SeatRegistry(network=True, now=lambda: 0.0, account_table=True)
+    seats.set_host_account(host_id)
+    host = seats.join("Alice", account_id=host_id)
+    seats.set_draft({"slots": [_slot("Alice")], "mapString": "", "step": 0})
+    waiting = seats.join("Dave", account_id=waiting_id)
+    seats.bind_from_draft()
+    seats.mark_game_started()
+    file = json.loads(seats.to_json())
+    del file["links_follow_members"]
+    file["seats"]["p1"] = "rotated"
+    saved = json.dumps(file)
+
+    def start(raw: str, *, blocked: bool) -> SeatRegistry:
+        return SeatRegistry(
+            network=True, now=lambda: 0.0, saved=raw, account_table=True, game_in_progress=True,
+            invalid_account_ids=lambda ids: {host_id} & set(ids) if blocked else set(),
+        )
+
+    interrupted = start(saved, blocked=host_blocked)
+    half_done = interrupted.to_json()
+    assert json.loads(half_done)["links_follow_members"] is False
+    again = start(half_done, blocked=False)  # the blocked member is no longer in the file
+    again.set_host_account(host_id)
+    assert json.loads(again.to_json())["links_follow_members"] is True
+    seated = again.resolve("rotated")
+    if host_blocked:
+        assert seated is None
+    else:
+        assert seated is not None and seated.member_id == host.member_id
+        again.kick(host.member_id)
+        assert again.resolve("rotated") is None
+    assert again.resolve(host.token) is None
+    guest = again.resolve(waiting.token)
+    assert guest is not None and guest.player_id is None
+
+
+def test_only_files_of_the_old_code_are_repaired() -> None:
+    """A link the host gives to a friend on a freed seat never becomes a waiting guest's."""
+    seats, members = _seats_of_a_running_game()
+    waiting = seats.join("Cyd")
+    seats.kick(members["Ania"])  # the draft now names Cyd for the free seat
+    friend = seats.seat_tokens(["p1", "p2", "p3", "p4"])["p2"]
+    loaded = _reload(seats, old_code=False)
+    seated, guest = loaded.resolve(friend), loaded.resolve(waiting.token)
+    assert seated is not None and (seated.player_id, seated.member_id) == ("p2", None)
+    assert guest is not None and guest.member_id == waiting.member_id
+
+
+def test_a_refused_seating_changes_nothing(registry: StaticDataRegistry) -> None:
+    """T-0895: an unknown member anywhere in the list is refused before the first seat is set."""
+    client, joined = _seated_guest(registry)
+    seats = client.app.state.ctx.seats  # type: ignore[attr-defined]
+    before = seats.to_json()
+    refused = client.post(
+        "/lobby/assign",
+        json={"assignments": {"p2": "host", "p1": joined["member_id"], "p3": "nobody"}},
+    )
+    assert refused.status_code == 422, refused.text
+    with pytest.raises(ValueError, match="Unknown lobby member"):
+        seats.bind({"p2": "host", "p1": joined["member_id"], "p3": "nobody"})
+    assert seats.to_json() == before
+
+
+def test_a_watch_link_belongs_to_one_account() -> None:
+    """T-0895: a login takes over its own link, nobody else's, and a block ends every role."""
+    registry = SeatRegistry(network=True, now=lambda: 0.0)
+    anonymous = registry.watch("Ola")
+    mine = registry.watch("Ola", token=anonymous.token, account_id=1)
+    assert (mine.member_id, mine.account_id) == (anonymous.member_id, 1)
+    other = registry.watch("Ewa", token=anonymous.token, account_id=2)
+    assert other.member_id != mine.member_id and other.account_id == 2
+    seat = registry.join("Ola", account_id=1)  # sits at the table and watches in another tab
+
+    assert registry.kick_account(1) is True
+    assert registry.resolve(mine.token) is None
+    assert registry.resolve(seat.token) is None
+    assert registry.resolve(other.token) is not None
+
+
+@pytest.mark.parametrize("path", ["/turn/end", "/test/boom"])
+def test_an_expired_window_is_announced_by_a_refused_request(
+    registry: StaticDataRegistry, path: str
+) -> None:
+    """T-0895: the request that closes a window tells the others, refused (403) or crashed."""
+    state = _state()
+    state.reaction_pause = ReactionPause(
+        key="k1",
+        event="strategic_action",
+        moment="when",
+        label="a strategic action is announced",
+        opened_at=0.0,
+        eligible=["p2"],
+    )
+    app = create_app(
+        registry=registry,
+        store=EventStore(":memory:"),
+        initial_state=state,
+        now=lambda: 100_000.0,
+    )
+
+    @app.post("/test/boom")
+    async def _boom() -> None:
+        raise RuntimeError("boom")
+
+    client = enter_client(app)
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()  # the first envelope
+        if path == "/test/boom":
+            with pytest.raises(RuntimeError, match="boom"):
+                client.post(path)
+        else:
+            assert client.post(path, headers={ACTOR_HEADER: "p2"}).status_code == 403
+        # The chat line ends the wait: without the announcement it would be the first message.
+        client.post(
+            "/chat/send", json={"player_id": "p1", "text": "hi"}, headers={ACTOR_HEADER: "p1"}
+        )
+        for expected in ("changed", "map", "chat"):
+            assert ws.receive_json()["type"] == expected
+    assert client.get("/state").json()["state"]["reaction_pause"] is None
 
 
 def test_only_host_manages_lobby(registry: StaticDataRegistry) -> None:

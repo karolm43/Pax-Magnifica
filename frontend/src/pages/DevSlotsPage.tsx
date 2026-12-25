@@ -4,9 +4,8 @@
  *
  * The boxes go through the SAME positioning path as the real windows: the real default CSS class
  * and `useDraggablePanel(slotId)` for the draggable panels, the real `AppModal floating` path for
- * the decision slot, and the real reaction-banner / hand-dock / Activity-rail mechanics for the
- * reserved chrome. Query params: `?banner=1` adds a placeholder reaction banner in the top slot
- * (publishes `--banner-slot-h`), `?activity=1` opens the Activity rail placeholder (publishes
+ * the decision slot, and the real hand-dock / Activity-rail mechanics for the reserved chrome.
+ * Query params: `?activity=1` opens the Activity rail placeholder (publishes
  * `--activity-w`), `?chat=closed` puts the real closed-chat launcher in the chat slot (T-0760). Each box carries `data-window-slot="<id>"` and is a `region` named by the id.
  *
  * Placeholder sizes = the largest real window of that slot at 1920x1080 (UI scale 1, layout
@@ -39,12 +38,7 @@
  * `decision` box over `DECISION_MAY_COVER` may intersect. Dev-only: the route lives in
  * the `devRoutes` block of `main.tsx`; the shipped bundle has no `/dev*` routes at all.
  */
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useState, type CSSProperties } from "react";
 import { useSearchParams } from "react-router-dom";
 import cx from "clsx";
 import { usePageThemeClass } from "@/hooks/usePageThemeClass";
@@ -55,9 +49,7 @@ import {
   WINDOW_SLOTS,
   type WindowSlotId,
 } from "@/shared/layout/windowSlots";
-import { BANNER_SLOT_VAR } from "@/domains/game-shell/components/BottomHandDock/ReactionBannerShell";
 import { useHandDockClear } from "@/domains/game-shell/components/BottomHandDock/useHandDockClear";
-import { clientToLayoutPx, UI_SCALE_EVENT } from "@/utils/layoutViewport";
 import { DevBackLink } from "./DevBackLink";
 import hud from "@/shared/ui/hudChrome.module.css";
 import tacticalStyles from "@/domains/game-shell/components/TacticalActionWindow/TacticalActionWindow.module.css";
@@ -70,7 +62,6 @@ import mapStyles from "@/shared/ui/map/MapUI.module.css";
 import chatStyles from "@/domains/chat/ChatPanel.module.css";
 import { ChatLauncher } from "@/domains/chat/ChatPanel";
 import clockStyles from "@/domains/clock/ChessClockPanel.module.css";
-import heldBannerStyles from "@/domains/game-shell/components/BottomHandDock/HeldPlayBanner.module.css";
 import styles from "./DevSlotsPage.module.css";
 
 /** Placeholder sizes at 1920x1080 - see the derivation table in the file header. */
@@ -307,43 +298,6 @@ function SlotPlaceholder({ slot, chatClosed }: { slot: WindowSlotId; chatClosed:
   }
 }
 
-/** Placeholder reaction banner in the fixed top slot; publishes `--banner-slot-h` like the real one. */
-function BannerPlaceholder() {
-  const ref = useRef<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const root = document.documentElement;
-    const write = () => {
-      root.style.setProperty(
-        BANNER_SLOT_VAR,
-        `${Math.ceil(clientToLayoutPx(el.getBoundingClientRect().bottom))}px`,
-      );
-    };
-    write();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(write);
-    observer?.observe(el);
-    window.addEventListener("resize", write);
-    window.addEventListener(UI_SCALE_EVENT, write);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", write);
-      window.removeEventListener(UI_SCALE_EVENT, write);
-      root.style.removeProperty(BANNER_SLOT_VAR);
-    };
-  }, []);
-  return (
-    <div
-      ref={ref}
-      className={heldBannerStyles.banner}
-      role="status"
-      aria-label="Reaction banner placeholder"
-    >
-      <span className={styles.bannerText}>Reaction banner placeholder ({BANNER_SLOT_VAR})</span>
-    </div>
-  );
-}
-
 /** The reserved hand-dock strip; publishes its height as `--hand-dock-clear` through the real hook. */
 function HandDockReservation() {
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
@@ -371,7 +325,6 @@ function ActivityRailPlaceholder() {
 export function DevSlotsPage() {
   const themeClass = usePageThemeClass();
   const [searchParams] = useSearchParams();
-  const banner = searchParams.get("banner") === "1";
   const activity = searchParams.get("activity") === "1";
   const chatClosed = searchParams.get("chat") === "closed";
 
@@ -384,7 +337,6 @@ export function DevSlotsPage() {
       </div>
       <HandDockReservation />
       {activity && <ActivityRailPlaceholder />}
-      {banner && <BannerPlaceholder />}
       {WINDOW_SLOTS.map((slot) => (
         <SlotPlaceholder key={slot} slot={slot} chatClosed={chatClosed} />
       ))}

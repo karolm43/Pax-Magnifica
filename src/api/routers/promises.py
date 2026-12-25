@@ -127,7 +127,7 @@ async def _store_proposal(
     envelope = await commit_steps(
         ctx, [(new_state, label)], meta={CHAT_META_KEY: log.to_json()}, broadcast_map=False
     )
-    await ctx.manager.broadcast_json({"type": "chat", "seq": log.last_seq})
+    await ctx.service.broadcast_message({"type": "chat", "seq": log.last_seq})
     return envelope
 
 

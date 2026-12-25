@@ -28,6 +28,15 @@ afterEach(() => {
   cleanup();
 });
 
+describe("the Council status line", () => {
+  it("is always visible: nothing takes its place any more (T-0908)", () => {
+    const rules = css.match(/^\.status \{[^}]*\}/gm);
+    expect(rules).toHaveLength(1);
+    expect(rules![0]).toContain("display: flex");
+    expect(css).not.toMatch(/\.status[^{},]*\{[^}]*(visibility: hidden|display: none)/);
+  });
+});
+
 describe("AgendaCard - a PAX card shows the PAX mark, not a source badge", () => {
   it("renders a PAX agenda with no ABS text", () => {
     setVariantData({
@@ -116,7 +125,7 @@ describe("AgendaCard - long text shows that it scrolls", () => {
   });
 
   it("keeps the reveal upright below the lower of the HUD and banner edges", () => {
-    expect(css).toMatch(/\.overlay\s*\{[^}]*inset: max\(var\(--map-viewport-top, 0px\), var\(--banner-slot-h, 0px\)\)/);
+    expect(css).toMatch(/\.overlay\s*\{[^}]*inset: var\(--map-viewport-top, 0px\) 0 0/);
     expect(css).not.toMatch(/rotateY|perspective\(/);
   });
 });

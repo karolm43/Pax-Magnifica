@@ -184,7 +184,7 @@ describe("AppModal stacking (T-0435 step 4)", () => {
 });
 
 describe("AppModal below the top bar (T-0435 step 3)", () => {
-  it("a floating frame takes the decision slot: below --map-viewport-top and the banner slot (T-0740)", () => {
+  it("a floating frame takes the decision slot: below --map-viewport-top (T-0740)", () => {
     render(
       <AppModal floating opened onClose={() => undefined} title="Politics">
         body
@@ -197,23 +197,12 @@ describe("AppModal below the top bar (T-0435 step 3)", () => {
     expect(inner.style.paddingBottom).toBe("");
     expect(inner.style.right).toBe("");
     expect(slotsCss).toMatch(
-      /--slot-top:\s*calc\(max\(var\(--map-viewport-top, 0px\), var\(--banner-slot-h, 0px\)\) \+ var\(--slot-gap\)\)/,
+      /--slot-top:\s*calc\(var\(--map-viewport-top, 0px\) \+ var\(--slot-gap\)\)/,
     );
     expect(decisionRule()).toMatch(/--ds-modal-top:\s*var\(--slot-decision-top\)/);
     expect(decisionRule()).toMatch(/padding:\s*var\(--slot-decision-top\)/);
     // The top never goes above --slot-top: the clock shift is clamped at 0 from below.
     expect(slotsCss).toMatch(/--slot-decision-top:\s*calc\(\s*var\(--slot-top\) \+\s*clamp\(\s*0px,/);
-  });
-
-  it("a centred (non-floating) window still clears an open banner", () => {
-    render(
-      <AppModal opened onClose={() => undefined} title="Settings">
-        body
-      </AppModal>,
-    );
-    const inner = screen.getByRole("dialog", { name: "Settings" }).parentElement as HTMLElement;
-    expect(inner).not.toHaveClass(WINDOW_SLOT_DECISION_CLASS);
-    expect(inner.style.paddingTop).toContain("--banner-slot-h");
   });
 
   it("centres a floating frame in the free band above the measured dock", () => {

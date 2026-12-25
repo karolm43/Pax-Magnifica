@@ -1,15 +1,14 @@
 /*
  * Shared scene shell (`FullscreenWindow layout="scene"`, T-0529): one fixed overlay that owns
- * banner clearance, safe centring and the single scroll, so each scene stops hand-rolling its
+ * top bar clearance, safe centring and the single scroll, so each scene stops hand-rolling its
  * own `position: fixed; inset: 0` layout (SHELL_REVIEW pattern #1). The caller keeps its panel
  * look and passes its stacking layer as `--scene-z`.
  *
  * Centring is `margin: auto` on the direct child inside a scrolling flex column (the
  * GameSetupOverlay pattern): a shorter panel centres in the free area, a taller one sticks to
  * the top of the scroll area instead of being pushed above it (the `place-items: center` pitfall
- * at 1280x720). The free area starts below the top bar (`--map-viewport-top`) and below an open
- * reaction banner slot (`--banner-slot-h`, 0 when no banner is open) - the same clearance
- * AppModal applies, plus a breathing gap; sides keep a plain 20 px.
+ * at 1280x720). The free area starts below the top bar (`--map-viewport-top`), plus a breathing
+ * gap; sides keep a plain 20 px.
  *
  * Bottom reserve, derived from the dock token (T-0529 attempt 3): the hand-dock clearance below
  * a fullscreen scene is `calc(var(--hand-dock-clear, 54px) + 12px)` both here and in the global
@@ -31,8 +30,7 @@
   padding-bottom: calc(var(--hand-dock-clear, 54px) + 12px);
   padding-top: max(
     20px,
-    calc(var(--map-viewport-top, 0px) + var(--hand-dock-clear, 54px)),
-    calc(var(--banner-slot-h, 0px) + var(--hand-dock-clear, 54px))
+    calc(var(--map-viewport-top, 0px) + var(--hand-dock-clear, 54px))
   );
 }
 
@@ -56,28 +54,18 @@
   border-bottom: 1px solid var(--ds-h22);
 }
 
-/* One set of edges for every scene that keeps the hand (battle, invasion, production; T-0877): below the bar and an
-   open banner, down to the lower edge of the screen. The hand lies on the scene just as it lies on the board, so the
+/* One set of edges for every scene that keeps the hand (battle, invasion, production; T-0877): below the bar,
+   down to the lower edge of the screen. The hand lies on the scene just as it lies on the board, so the
    backdrop runs on behind it. What must be read or clicked ends `--scene-foot` above the edge, or stands beside the
    hand; it follows the hand as it folds. */
 :global([data-fullscreen-overlay][data-fullscreen-overlay][data-keeps-hand]) {
   --scene-foot: calc(var(--hand-dock-clear, 54px) + 10px);
   position: fixed;
-  inset: max(var(--map-viewport-top, 0px), var(--banner-slot-h, 0px)) 0 0;
+  inset: var(--map-viewport-top, 0px) 0 0;
   padding: 8px var(--ds-scene-side) 0;
   overflow: hidden;
   color: var(--ds-ink);
   background-color: var(--ds-deck);
-}
-
-/* Keep the same aperture through the approach, battle and return. */
-:global([data-fullscreen-overlay][data-keeps-hand])::before {
-  content: "";
-  position: fixed;
-  inset: var(--map-viewport-top, 0px) 0 auto;
-  height: max(0px, calc(var(--banner-slot-h, 0px) - var(--map-viewport-top, 0px)));
-  background: var(--ds-deck);
-  pointer-events: none;
 }
 
 :global([data-scene-heading]) {

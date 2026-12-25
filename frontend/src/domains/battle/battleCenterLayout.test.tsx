@@ -355,7 +355,7 @@ it("reaches the lower edge through the shared scene shell, with the battle conte
   // below the bar/banner, down to the lower edge of the screen - no bottom reserve on the frame.
   const shell = readFileSync(resolve(__dirname, "../../ds/FullscreenWindow.module.css"), "utf8");
   const shellRule = /\[data-fullscreen-overlay\]\[data-fullscreen-overlay\]\[data-keeps-hand\]\) \{([^}]*)\}/.exec(shell)?.[1] ?? "";
-  expect(shellRule).toMatch(/inset:\s*max\(var\(--map-viewport-top, 0px\), var\(--banner-slot-h, 0px\)\) 0 0/);
+  expect(shellRule).toMatch(/inset:\s*var\(--map-viewport-top, 0px\) 0 0/);
   expect(shellRule).toContain("--scene-foot: calc(var(--hand-dock-clear, 54px) + 10px)");
   expect(shellRule).not.toContain("padding-bottom");
   expect(rule(".center")).not.toContain("--banner-clear");

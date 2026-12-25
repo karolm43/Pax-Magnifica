@@ -3,7 +3,22 @@
  * Backend E2E żyje przez cały przebieg, ale każdy scenariusz zaczyna NOWĄ grę z menu,
  * więc stan poprzedniego testu nie przeszkadza.
  */
+import type { Page } from "@playwright/test";
 import { enableSkipShortcuts, expect, startSoloGame, strategyPick, test } from "./fixtures";
+
+/**
+ * The strategy cards must come on their own after the setup scenes (never by clicking Skip or
+ * turning the scenes off). A Crimson Rebellion bot starts with the Resonance Generator
+ * breakthrough, so the breakthrough scene (7000 ms + 450 ms fade) and sometimes The Fracture
+ * scene (5200 ms + 450 ms fade, plus its d10 read/grace) run before the cards:
+ * KeyMomentStage.tsx DURATION/LEAVE_MS/DICE_READ_MS. That is ~13-22 s nominally; 60 s leaves
+ * room for a loaded computer.
+ */
+const STRATEGY_CARDS_MS = 60_000;
+
+async function expectStrategyCards(page: Page): Promise<void> {
+  await expect(strategyPick(page)).toBeVisible({ timeout: STRATEGY_CARDS_MS });
+}
 
 test("menu startowe ładuje się bez błędów", async ({ page }) => {
   await page.goto("/");
@@ -40,7 +55,7 @@ test("setup przeklikany ręcznie: brama → dom + tajny cel → Ready → cele p
   await setup.getByRole("button", { name: "Begin the Strategy Phase" }).click();
 
   await expect(setup).toBeHidden();
-  await expect(strategyPick(page)).toBeVisible();
+  await expectStrategyCards(page);
 });
 
 test("bez opcji w Settings ekran setupu nie ma „Skip setup (random)”", async ({ page }) => {
@@ -51,9 +66,10 @@ test("bez opcji w Settings ekran setupu nie ma „Skip setup (random)”", async
 });
 
 test("Skip setup (random) (opcja w Settings) też kończy w fazie strategii", async ({ page }) => {
+  test.setTimeout(180_000);
   await enableSkipShortcuts(page);
   await startSoloGame(page);
   await page.getByRole("button", { name: "Skip setup (random)" }).click();
   await expect(page.getByRole("dialog", { name: "Game setup" })).toBeHidden();
-  await expect(strategyPick(page)).toBeVisible();
+  await expectStrategyCards(page);
 });

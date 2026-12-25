@@ -1,4 +1,14 @@
+import { create } from "zustand";
 import type { TableRoll } from "@/entities/data/types";
+
+/**
+ * Rolls whose dice have landed and that nobody has told yet (``TableRollWatcher`` adds them, the
+ * notice at the top takes them); `rolling` while more of the same throw is still to land.
+ */
+export const useTableRollNews = create<{ landed: readonly TableRoll[]; rolling: boolean }>(() => ({
+  landed: [],
+  rolling: false,
+}));
 
 type WithRolls = {
   tableRoll?: TableRoll | null;

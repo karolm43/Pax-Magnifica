@@ -13,15 +13,15 @@ export const reactions: Guide = {
   active: (w) => !w.winner && !w.setupPending && w.reactionWindow,
   steps: [
     {
-      text: "You can react now: drag a fitting card from your hand, or press Pass in the bar.",
+      text: "You can react now: drag a fitting card from your hand, or press Pass in the Decisions panel.",
       short: "React or pass",
-      targets: () => [region(T.reactionBanner)],
+      targets: () => [region(T.reactionWindow)],
       done: (w) => !w.reactionWindow,
     },
     {
       text: "More time keeps the window open; Reactions, next to your actions, decides when you are asked.",
       short: "More time",
-      targets: () => [region(T.reactionBanner), region(T.reactions)],
+      targets: () => [region(T.reactionWindow), region(T.reactions)],
       done: (w) => !w.reactionWindow,
     },
   ],

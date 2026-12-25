@@ -100,6 +100,29 @@ describe("PlayerBoard", () => {
     expect(wing.getByRole("button", { name: /^Ember Colossus, 0 of 4 deployed/ })).toBeInTheDocument();
   });
 
+  it("gives each of The Nomad's five leaders its own card", () => {
+    const leader = (id: string, type: string, patch = {}) => ({
+      id, type, exhausted: false, locked: false, tgCount: 0, active: false, ...patch,
+    });
+    const leaders = [
+      leader("nomadagentartuno", "agent", { tgCount: 2 }),
+      leader("nomadagentmercer", "agent", { exhausted: true }),
+      leader("nomadagentthundarian", "agent"),
+      leader("nomadcommander", "commander", { locked: true }),
+      leader("nomadhero", "hero", { locked: true }),
+    ] as PlayerData["leaders"];
+    render(board({ faction: "nomad", leaders, leaderIDs: leaders?.map((l) => l.id) }));
+    const wing = screen.getByRole("region", { name: "Leaders and mech" });
+    // The wider wing hangs on this mark.
+    expect(wing).toHaveAttribute("data-crowded");
+    const agents = within(within(wing).getByRole("group", { name: "agent" }));
+    expect(agents.getAllByRole("button")).toHaveLength(3);
+    expect(agents.getByRole("button", { name: "Artuno the Betrayer, agent, ready" })).toHaveTextContent("2 TG");
+    expect(agents.getByRole("button", { name: "Field Marshal Mercer, agent, exhausted" })).toBeInTheDocument();
+    expect(within(wing).getByRole("button", { name: "Navarch Feng, commander, locked" })).toBeInTheDocument();
+    expect(within(wing).getByRole("button", { name: "Ahk-Syl Siven, hero, locked" })).toBeInTheDocument();
+  });
+
   it("prints the faction sheet: flagship, units with counts, abilities, commodities", () => {
     render(board());
     const sheet = within(screen.getByRole("region", { name: /faction sheet$/ }));
@@ -107,6 +130,10 @@ describe("PlayerBoard", () => {
     expect(sheet.getByRole("button", { name: "Infantry I, 4 of 12 deployed" })).toBeInTheDocument();
     expect(sheet.getByRole("button", { name: /^Carrier II,/ })).toBeInTheDocument();
     expect(sheet.getByRole("article", { name: "Carrier II" })).toHaveTextContent("Upgraded");
+    // A box without rules text gives its room to the ship; one with rules text keeps it for the text.
+    expect(sheet.getByRole("article", { name: "Carrier II" })).toHaveAttribute("data-roomy");
+    expect(sheet.getByRole("article", { name: "Infantry I" })).toHaveAttribute("data-roomy");
+    expect(sheet.getByRole("article", { name: "The Inferno" })).not.toHaveAttribute("data-roomy");
     expect(sheet.getByRole("region", { name: "Faction abilities" })).toHaveTextContent(/star forge/i);
     expect(sheet.getByLabelText("1 of 4 commodities")).toHaveTextContent("1 / 4");
   });

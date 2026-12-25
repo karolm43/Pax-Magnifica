@@ -8,7 +8,7 @@
  */
 import { StrictMode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +19,7 @@ import {
   storeSeatToken,
 } from "@/api/actorIdentity";
 import { ACCOUNT_ME_KEY } from "@/domains/account/accountApi";
-import type { TableView } from "@/domains/account/tablesApi";
+import { LOBBY_CHAT_KEY, type TableView } from "@/domains/account/tablesApi";
 import { LobbyPage } from "./LobbyPage";
 
 type Call = { path: string; init?: RequestInit };
@@ -145,6 +145,7 @@ function stubFetch(handlers: Handlers = {}) {
           ? handlers.online()
           : json(200, { online: [{ account_id: 8, nick: "Carol", admin: false }] });
       }
+      if (path === "/bot/lobby-hub/history") return json(200, []);
       if (path === "/bot/lobby") return json(200, { open: false, addresses: [] });
       if (path === "/bot/admin/invites") {
         return method === "POST" && handlers.createInvite ? handlers.createInvite() : json(200, []);
@@ -197,6 +198,7 @@ describe("LobbyPage", () => {
     expect(screen.getByText(/Signed in as Alice/)).toBeVisible();
     expect(screen.getByRole("region", { name: "Players online" })).toHaveTextContent("Carol");
     expect(screen.getByRole("region", { name: "Lobby chat" })).toHaveTextContent("Carol: hi all");
+    expect(await screen.findByText("No finished games yet.")).toBeVisible();
     // An account alone has not joined anything: still in the lobby, and no
     // join has been sent (so no seat token and nothing counts as joined).
     expect(screen.queryByRole("heading", { name: "Main menu home" })).toBeNull();
@@ -353,6 +355,27 @@ describe("LobbyPage", () => {
     expect(await screen.findByText("Alice: hello")).toBeVisible();
     const send = calls.find((c) => c.path === "/bot/lobby-hub/chat" && c.init?.method === "POST");
     expect(JSON.parse(send!.init!.body as string)).toEqual({ text: "hello" });
+  });
+
+  it("a new message scrolls the chat only for a reader at its end (T-0882)", async () => {
+    stubFetch();
+    const client = renderLobby();
+    const line = await screen.findByText("Carol: hi all");
+    const list = line.closest("ul")!;
+    Object.defineProperty(list, "scrollHeight", { configurable: true, value: 500 });
+    Object.defineProperty(list, "clientHeight", { configurable: true, value: 100 });
+    const say = (seq: number) =>
+      act(() => {
+        client.setQueryData(LOBBY_CHAT_KEY, [{ seq, sender: "Carol", text: `no. ${seq}`, at: seq }]);
+      });
+    fireEvent.scroll(list, { target: { scrollTop: 50 } });
+    say(2);
+    await screen.findByText("Carol: no. 2");
+    expect(list.scrollTop).toBe(50);
+    fireEvent.scroll(list, { target: { scrollTop: 395 } });
+    say(3);
+    await screen.findByText("Carol: no. 3");
+    expect(list.scrollTop).toBe(500);
   });
 
   it("offers the way back to the current table after a refresh at ?table=", async () => {

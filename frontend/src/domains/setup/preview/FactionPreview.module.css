@@ -206,6 +206,17 @@
   background: var(--ds-ground-2);
 }
 
+.previewScene .sectionHeading {
+  font: 700 var(--ds-h4) / var(--lh-xs) var(--ds-font-display);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ds-cta);
+}
+
+.previewScene .leaderName {
+  font-family: var(--ds-font-display);
+}
+
 /* The portrait column (T-0540): quote plate on top, centred figure below it
    with its feet at the column's bottom edge, all on the starfield (shared
    `extra/starfield.png`) with the faction accent kept as a subtle glow

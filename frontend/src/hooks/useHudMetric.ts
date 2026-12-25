@@ -31,7 +31,6 @@ import {
  *   ``--hud-left-w``         0px  (no slot stands there: nothing is reserved)
  *   ``--hud-action-top`` /
  *   ``--hud-gsp-bottom``   100vh / 0px as the consumer's axis needs (see each usage)
- *   ``--banner-slot-h``      0px  (no floating reaction banner)
  *
  * A panel that only MOVES does not re-measure by itself: a CSS ``transform`` (the ``zoneRise``
  * entrance of the turn panel) changes the rectangle without changing the box, so neither the

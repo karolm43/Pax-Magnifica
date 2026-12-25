@@ -9,15 +9,15 @@
  * horizontal page overflow (`scrollWidth > clientWidth`), text under 12px, clipped buttons
  * (the pure `evaluateClippedButtons` from `./windowChecks`, fed with shell-scoped facts) and,
  * for the faction picker, the `centred` verdict (`evaluateCentred`) against the free area
- * (viewport horizontally; from `max(--map-viewport-top, --banner-slot-h)` down). Console
+ * (viewport horizontally; from `--map-viewport-top` down). Console
  * errors come from the shared `watchErrors` collector (`../fixtures`).
  *
  * Findings never fail the run; a harness error (a screen never opened, no
  * inspection) DOES fail it, as does taking no screenshot at all
  * (`test.afterAll`). The audit config seeds its isolated servers (backend :8100 /
  * frontend :5273, temporary saves dir) — the user's `saves/` is never touched, and the lobby
- * this file opens on the isolated backend is closed again by the next screen that needs one
- * (`closeLeftoverLobby`).
+ * this file opens on the isolated backend is reset by the next screen that needs one
+ * (`resetServer`).
  *
  * Run with `npm run e2e:shell`; the gallery over these shots is `gallery.mjs --dir
  * fuzz_reports/shell/shots`.
@@ -26,7 +26,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
-import { closeLeftoverLobby, watchErrors } from "../fixtures";
+import { resetServer, watchErrors } from "../fixtures";
 import {
   evaluateBannerWidths,
   evaluateCentred,
@@ -74,7 +74,6 @@ type ShellInspection = {
   pickerPanel: RectLike | null;
   /** Computed `top` probes (raw CSS, parsed in Node), as in `windows.audit.ts`. */
   viewportTopCss: string | null;
-  bannerSlotCss: string | null;
   /** T-0668 layout facts, judged in Node into sidecar warnings (rows, insets, band widths). */
   rows: RowFact[];
   sideInsets: SideInsetFact[];
@@ -501,7 +500,6 @@ function inspectShell(arg: InspectArg): ShellInspection {
     buttons,
     pickerPanel,
     viewportTopCss: probeTop("var(--map-viewport-top)"),
-    bannerSlotCss: probeTop("var(--banner-slot-h, 0px)"),
     rows,
     sideInsets,
     bands,
@@ -510,10 +508,8 @@ function inspectShell(arg: InspectArg): ShellInspection {
 
 /** The T-0523 free area around a centred panel (see the file header). `null` = unresolved top. */
 function centredFreeRect(inspection: ShellInspection): RectLike | null {
-  const viewportTopPx = parseViewportTopPx(inspection.viewportTopCss);
-  if (viewportTopPx === null) return null;
-  const bannerSlotPx = parseViewportTopPx(inspection.bannerSlotCss) ?? 0;
-  const top = Math.max(viewportTopPx, bannerSlotPx);
+  const top = parseViewportTopPx(inspection.viewportTopCss);
+  if (top === null) return null;
   return {
     x: 0,
     y: top,
@@ -631,7 +627,7 @@ async function openLobbyBrowser(page: Page): Promise<void> {
 
 /** The lobby creator (T-0533): reached from Play before any lobby exists. */
 async function openLobbyCreator(page: Page): Promise<void> {
-  await closeLeftoverLobby(page);
+  await resetServer(page);
   await openLobbyBrowser(page);
   await page.getByRole("textbox", { name: "Your name" }).fill("Auditor");
   await page.getByRole("button", { name: "Create lobby" }).click();
@@ -641,7 +637,7 @@ async function openLobbyCreator(page: Page): Promise<void> {
 
 /** The lobby room with 4 seats, the last two taken by bots (host + 2 bots + 1 open seat). */
 async function openLobbyRoomFourSeats(page: Page): Promise<void> {
-  await closeLeftoverLobby(page);
+  await resetServer(page);
   await openLobbyBrowser(page);
   await page.getByRole("textbox", { name: "Your name" }).fill("Auditor");
   await page.getByRole("button", { name: "Create lobby" }).click();
@@ -667,12 +663,6 @@ async function openLobbyRoomFourSeats(page: Page): Promise<void> {
 
 /** The creator switched to Milty (T-0537 shots): Milty block + Generate draft. */
 async function openMiltyCreator(page: Page): Promise<void> {
-  // A leftover lobby draft (Random, from an earlier screen) makes the
-  // stateless preview generate refuse ("not a Milty lobby"); an open-reset
-  // plus close clears it (same trick as e2e/milty-draft.e2e.ts).
-  const reopened = await page.request.post("/bot/lobby/open", { data: { reset: true } });
-  expect(reopened.ok()).toBe(true);
-  await closeLeftoverLobby(page);
   await openLobbyCreator(page);
   await page.getByRole("textbox", { name: "Lobby name" }).fill("Shell audit milty");
   await page.getByRole("radio", { name: "Milty", exact: true }).click();

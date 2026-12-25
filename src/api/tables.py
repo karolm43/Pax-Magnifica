@@ -38,9 +38,10 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from src.api.accounts import TableMeta
+from src.api import game_records
+from src.api.accounts import AccountStore, TableMeta
 from src.api.bot_runner import BotRunner
-from src.api.connection_manager import ConnectionManager
+from src.api.connection_manager import CLOSE_TIMEOUT, SEND_TIMEOUT, ConnectionManager
 from src.api.context import (
     DEFAULT_TABLE_ID,
     SEATS_META_KEY,
@@ -75,8 +76,10 @@ _TABLE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 TABLE_CLOSE_CODE = 4404
 # Closing all sockets of a closed table: 1001 "going away".
 SOCKET_CLOSE_CODE = 1001
-# Bounded wait (seconds) for the game lock and for in-flight HTTP requests during close.
-DEFAULT_CLOSE_TIMEOUT = 10.0
+# Bounded wait (seconds) for the game lock and for in-flight HTTP requests during close: longer
+# than one flush with a stuck client (its closes, then its sends). A second flush that was queued
+# behind it can take the close over this limit; the table then stays pending for the retry.
+DEFAULT_CLOSE_TIMEOUT = CLOSE_TIMEOUT + SEND_TIMEOUT + 3.0
 
 
 class UnknownTableError(LookupError):
@@ -121,6 +124,7 @@ class TableRegistry:
         app: FastAPI,
         *,
         registry: StaticDataRegistry,
+        accounts: AccountStore,
         now: Callable[[], float],
         restore_grid: Callable[[EventStore], HexGrid],
         bot_config: BotConfig,
@@ -137,6 +141,7 @@ class TableRegistry:
     ) -> None:
         self.app = app
         self.registry = registry
+        self.accounts = accounts
         self.now = now
         self.restore_grid = restore_grid
         self.bot_config = bot_config
@@ -185,6 +190,7 @@ class TableRegistry:
         self._table_visibility: dict[str, str] = {}
         self._dir_owner: dict[Path, str] = {}
         self._store_owner: dict[EventStore, str] = {}
+        self._record_tasks: set[asyncio.Task[None]] = set()
 
     # --- Registry reads -----------------------------------------------------------------
 
@@ -429,6 +435,7 @@ class TableRegistry:
                         max_workers=1,
                     )
                     ctx.service.add_listener(runner.notify)
+                ctx.service.add_listener(lambda: self._record_soon(table_id, ctx))
                 if self.watch_factory is not None:
                     self.watch_factory(ctx)
                 return ctx
@@ -535,8 +542,45 @@ class TableRegistry:
             if host_account_id is not None:
                 self.set_table_host(table_id, int(host_account_id))
             self.set_table_visibility(table_id, record.visibility)
+            try:
+                # The accounts DB knows the host; a save from before T-0884 does not, and
+                # its waiting room still holds two seats for them.
+                reopened_ctx.seats.set_host_account(host_account_id)
+            except Exception:  # noqa: BLE001 - a damaged draft must not stop the server
+                log.exception("Could not give table %r its host's seat", table_id)
+            # Finished before a restart could write it down (or before T-0841 existed).
+            self._record_finished(table_id, reopened_ctx)
             reopened.append(table_id)
         return reopened
+
+    def _record_soon(self, table_id: str, ctx: AppContext) -> None:
+        """After every announced change: nothing to do unless the game may have ended.
+
+        The record is written in a thread under the game lock, so undo, a new game or the next
+        move waits and never changes the save under it. It counts as an in-flight request:
+        closing the table or stopping the server waits for it (bounded by ``close_timeout``;
+        a record lost there is written by ``reopen_persisted``).
+        """
+        if ctx.service.game_over is False:
+            return
+
+        async def write() -> None:
+            async with ctx.game_lock:
+                await asyncio.to_thread(self._record_finished, table_id, ctx)
+
+        def done(task: asyncio.Task[None]) -> None:
+            self._record_tasks.discard(task)
+            ctx.end_request()
+
+        ctx.begin_request()
+        task = asyncio.get_running_loop().create_task(write(), name=f"game-record:{table_id}")
+        self._record_tasks.add(task)
+        task.add_done_callback(done)
+
+    def _record_finished(self, table_id: str, ctx: AppContext) -> None:
+        game_records.record_finished(
+            self.accounts, table_id, ctx, host_account_id=self.table_host(table_id)
+        )
 
     @staticmethod
     def _dispose_runner(runner: BotRunner) -> None:
@@ -579,6 +623,7 @@ class TableRegistry:
             now=service.now,
             game_in_progress=bool(service.current_state().players),
             invalid_account_ids=self.invalid_account_ids,
+            account_table=True,
         )
         grid = self.restore_grid(store)
         ctx = AppContext(

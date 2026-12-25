@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections.abc import Iterator
 from typing import Any, cast
 
@@ -404,10 +405,10 @@ def test_the_sender_does_not_receive_its_own_presence(
         a.send_json(_message())
         assert b.receive_json() == _relayed("p1")
         # The sender's window stays quiet: its own message is not queued for it. A later state
-        # change arrives as the usual ``map``/``changed`` pair, with nothing in between.
+        # change arrives as the usual ``changed``/``map`` pair, with nothing in between.
         client.post("/turn/pass", headers={SEAT_TOKEN_HEADER: tokens["p1"]})
-        assert a.receive_json()["type"] == "map"
         assert a.receive_json()["type"] == "changed"
+        assert a.receive_json()["type"] == "map"
         assert relayed == [_relayed("p1")]  # one send, to B only
 
 
@@ -541,6 +542,44 @@ def test_closing_a_seat_clears_its_pointer_for_the_others(client: TestClient) ->
             assert b.receive_json() == _relayed("p1")
             a.close()
             assert b.receive_json() == _relayed("p1", pointer=None, held=[])
+
+
+def test_the_pointer_of_a_dropped_client_is_cleared(
+    client: TestClient, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-0895: a client dropped as too slow is out of the manager before its socket ends."""
+    monkeypatch.setattr(connection_manager, "SEND_TIMEOUT", 0.05)
+    tokens = _seats(client)
+    manager = _ctx(app).manager
+    relayed = _spy_relay(monkeypatch, manager)
+    cleared = _relayed("p1", pointer=None, held=[])
+    with client.websocket_connect(f"/ws?token={tokens['p2']}") as b:
+        b.receive_json()
+        with client.websocket_connect(f"/ws?token={tokens['p1']}") as a:
+            a.receive_json()
+            a.send_json(_message())
+            assert b.receive_json() == _relayed("p1")
+            asleep = next(
+                socket
+                for socket, connection in manager._connections.items()
+                if connection.identity.player_id == "p1"
+            )
+
+            async def stuck(_payload: object, mode: str = "text") -> None:
+                await asyncio.Event().wait()
+
+            monkeypatch.setattr(asleep, "send_json", stuck)
+            moved = client.post("/turn/pass", headers={SEAT_TOKEN_HEADER: tokens["p1"]})
+            assert moved.status_code == 200, moved.text
+            assert manager.identity_of(asleep) is None  # dropped by the send limit
+            assert [b.receive_json()["type"] for _ in range(2)] == ["changed", "map"]
+            a.close()
+            for _ in range(300):  # the socket's own task clears it; never wait on B for nothing
+                if cleared in relayed:
+                    break
+                time.sleep(0.01)
+            assert relayed == [_relayed("p1"), cleared]
+            assert b.receive_json() == cleared
 
 
 def test_presence_writes_no_event_and_no_state_broadcast(

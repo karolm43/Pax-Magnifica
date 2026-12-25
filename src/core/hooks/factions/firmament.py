@@ -1366,7 +1366,8 @@ def viper_hollow(state: GameState, player_id: str, _ctx: Mapping[str, Any]) -> N
 def _sowing_gained(state: GameState, player_id: str, ctx: Mapping[str, Any]) -> bool:
     return (
         ctx.get("player") == player_id and ctx.get("component") == f"breakthroughs:{SOWING}"
-        and economy.spendable_trade_goods(state, player_id) > 0
+        # Places the player's trade goods as pieces: raw owned trade goods, never commodities.
+        and state.players[player_id].trade_goods > 0
     )
 
 
@@ -1642,6 +1643,11 @@ def malevolency_inputs(
     state: GameState, _registry_: StaticDataRegistry, player_id: str
 ) -> list[dict[str, Any]]:
     neighbors = [_player_option(state, p) for p in _malevolency_neighbors(state, player_id)]
+    if not _can_pay(state, player_id, "influence", _MALEVOLENCY_COST):
+        return [
+            oi.choice("player", "Neighbor to give Malevolency to", neighbors, always=True),
+            oi.blocked_payment("influence", _MALEVOLENCY_COST),
+        ]
     return [
         oi.choice("player", "Neighbor to give Malevolency to", neighbors, always=True),
         *_pay_inputs(state, player_id, "influence", _MALEVOLENCY_COST,

@@ -1,4 +1,8 @@
 import { useEffect, useRef } from "react";
+import { create } from "zustand";
+
+/** The viewer drags a card from the hand or fills in its form (`BottomHandDock` says so). */
+export const useHandBusy = create<{ busy: boolean }>(() => ({ busy: false }));
 
 /**
  * Asks the server once a second whether the open reaction window is over (RULES.md 54.11). Only the

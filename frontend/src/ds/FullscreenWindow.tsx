@@ -17,7 +17,7 @@ export type FullscreenWindowProps = Omit<HTMLAttributes<HTMLDivElement>, "role" 
   onClose?: () => void;
   /**
    * `layout="scene"` opts into the shared scene shell (T-0529, `FullscreenWindow.module.css`):
-   * a fixed overlay centred in the free area below the top bar and the reaction banner slot,
+   * a fixed overlay centred in the free area below the top bar,
    * with one scroll for tall panels and a "More below" cue. The direct child is the panel the
    * shell centres (keep it the only visible child, so audits can measure it via
    * `data-fullscreen-overlay`); the panel itself must not scroll. Without `layout` the window

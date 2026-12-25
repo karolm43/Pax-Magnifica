@@ -160,7 +160,8 @@ def _munitions_ready(state: GameState, player_id: str, ctx: Mapping[str, Any]) -
     return (
         ctx.get("kind") == "space"
         and _participant(state, player_id, ctx)
-        and economy.spendable_trade_goods(state, player_id) >= _MUNITIONS_COST
+        # Spends 2 trade goods as such: raw owned trade goods, never lent commodities.
+        and state.players[player_id].trade_goods >= _MUNITIONS_COST
         and not active_effects.has_effect(state, player_id, MUNITIONS_PAID)
     )
 

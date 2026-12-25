@@ -4,6 +4,7 @@ import { usePushStatus } from "@/api/pushStatus";
 import type { ExtraDie } from "@/shared/ui/ExtraDicePicker";
 import type { MoveRouteData } from "@/domains/movement/routeTypes";
 import type { TransactionStateView } from "@/api/useBoardEditor";
+import type { ProposalData } from "@/entities/data/types";
 import type {
   ActivityAction,
   ActivityFactType,
@@ -734,6 +735,9 @@ export type ActivityFact = {
    *  hauls out of the wrecks in a later entry, played as Ipswitch's hero scene (T-0172). Absent =
    *  an ordinary note, never a hero replay. */
   marker?: string | null;
+  /** The leader really used when `value` is only the text it borrowed (`yssarilagent` = Ssruu as
+   *  another player's agent, RULES.md 62.22). Absent = the component itself. */
+  via?: string | null;
 };
 
 export type Activity = {
@@ -749,6 +753,8 @@ export type Activity = {
   turn_player?: string | null;
   /** Tactical step ("ACTIVATION", "MOVEMENT", …); null outside a tactical action / old saves. */
   step?: string | null;
+  /** As `ActivityFact.via`, for the component in `subject`. */
+  via?: string | null;
   facts: ActivityFact[];
 };
 
@@ -807,6 +813,10 @@ export type ChatMessage = {
   at: number;
   /** Komunikat frakcji: gotowa kwestia z pola gracza (publiczna, z dymkiem). */
   voice?: boolean;
+  /** "proposal": the message announces the proposal number `params.id` (R47 47.9). */
+  kind?: "chat" | "proposal";
+  /** The number, and a copy of the terms unless it is a private one of two other players. */
+  params?: { id?: number } & Partial<Omit<ProposalData, "id" | "state">>;
 };
 
 /** Dziennik czatu oglądającego ``player`` (w sieci serwer i tak bierze gracza z tokenu). */

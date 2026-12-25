@@ -34,6 +34,7 @@ from src.core import (
     payment,
     relic_actions,
     relics,
+    spend_forms,
     strategy_phase,
     technology,
     tile_swap,
@@ -642,9 +643,10 @@ def titan_prototype_inputs(
         inputs.append(oi.as_payment(
             paid, ready, "resources", _TITAN_COST, f"trade_goods_{pid}",
             trade_good_value=payment.trade_good_value(state, pid),
+            payer=pid, payer_key="player",
         ))
         inputs.append(oi.number(f"trade_goods_{pid}", "Trade goods they spend", 0,
-                                state.players[pid].trade_goods,
+                                economy.spendable_trade_goods(state, pid),
                                 when=oi.when_not_in(answer, _DECLINE)))
     return inputs
 
@@ -681,19 +683,20 @@ def jr_xs455_o(
     if not isinstance(raw_placement, str) or not raw_placement:
         raise ValueError("Choose their answer.")
     placement = raw_placement
-    _exhaust_titan(state, player_id)
-    if placement == _DECLINE:
-        economy.gain_trade_goods(state, target, 1)
-        return
-    owner, planet, structure = placement.split("|")
-    if owner != target or structure not in STRUCTURE_LIMIT_PER_PLANET:
-        raise ValueError("The structure must be placed by the chosen player ('placement').")
-    planets, trade_goods = payment.parse_payment(paid_with)
-    paid = payment.validate_payment(state, registry, target, "resources", planets, trade_goods)
-    if paid < _TITAN_COST:
-        raise ValueError(f"Spend at least {_TITAN_COST} resources (chosen: {paid}).")
-    place_structure(state, target, planet, structure)
-    payment.apply_payment(state, target, planets, trade_goods)
+    with spend_forms.payer_scope(player_id, target, params):
+        _exhaust_titan(state, player_id)
+        if placement == _DECLINE:
+            economy.gain_trade_goods(state, target, 1)
+            return
+        owner, planet, structure = placement.split("|")
+        if owner != target or structure not in STRUCTURE_LIMIT_PER_PLANET:
+            raise ValueError("The structure must be placed by the chosen player ('placement').")
+        planets, trade_goods = payment.parse_payment(paid_with)
+        paid = payment.validate_payment(state, registry, target, "resources", planets, trade_goods)
+        if paid < _TITAN_COST:
+            raise ValueError(f"Spend at least {_TITAN_COST} resources (chosen: {paid}).")
+        place_structure(state, target, planet, structure)
+        payment.apply_payment(state, target, planets, trade_goods)
 
 
 def _exhaust_titan(state: GameState, player_id: str) -> None:

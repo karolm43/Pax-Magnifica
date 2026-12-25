@@ -12,6 +12,7 @@ import { DECISION_ZONE } from "@/hooks/useDecisionZone";
 import { useAppStore } from "@/state/appStore";
 import { focusFirstPickTarget } from "@/domains/map/components/layers/PickTargetsLayer";
 import { RecentActivity } from "@/domains/game-shell/components/ActivityPanel/RecentActivity";
+import { useDecisionRow } from "./decisionRows";
 
 /**
  * Standard widths of every decision box (DecisionCenter cards, decision modals, prompt dock).
@@ -86,6 +87,8 @@ export type DecisionFrameProps = {
   onNeverAsk?: () => void;
   /** Tooltip „Never ask” (domyślnie o zdolności; karty z ręki mówią o karcie). */
   neverAskHint?: string;
+  /** Quiet buttons of the footer, before Skip and the main action. */
+  actions?: ReactNode;
   /** Dodatkowy przycisk w stopce (np. Unlock), przed akcją główną. */
   secondary?: { label: string; onClick: () => void };
   busy?: boolean;
@@ -97,10 +100,12 @@ export type DecisionFrameProps = {
    */
   shortcuts?: boolean;
   /**
-   * Secondary row (DecisionCenter "Optional" section): starts collapsed to the header + one
-   * summary line; a click (or the chevron) expands the full frame with its fields and buttons.
+   * Starts collapsed to the header + one summary line; a click (or the chevron) expands the full
+   * frame. In the Decisions panel every frame does, and the panel says which one is open.
    */
   collapsible?: boolean;
+  /** A timed reaction in the Decisions panel: always open, it cannot be folded. */
+  pinned?: boolean;
 };
 
 /**
@@ -133,15 +138,20 @@ export function DecisionFrame({
   skipLabel = "Skip",
   onNeverAsk,
   neverAskHint = "Skip and stop offering this ability. Undo in Reactions on the action panel.",
+  actions,
   secondary,
   busy = false,
   embedded = false,
   shortcuts = true,
   collapsible = false,
+  pinned = false,
 }: DecisionFrameProps) {
   const [showText, setShowText] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
-  const [collapsed, setCollapsed] = useState(collapsible);
+  const [ownCollapsed, setOwnCollapsed] = useState(collapsible);
+  const row = useDecisionRow(!embedded, pinned);
+  const collapsed = row ? !row.open : ownCollapsed;
+  const setCollapsed = (next: boolean) => (row ? row.setOpen(!next) : setOwnCollapsed(next));
   // While a map pick is active the keyboard path (PickTargetsLayer) is one click away. A still
   // outline is show-only (its answer is in the window), so it has no targets to focus (T-0220).
   const mapPickActive =
@@ -185,7 +195,7 @@ export function DecisionFrame({
   const long = (text?.length ?? 0) > LONG_TEXT;
   // A collapsed row's frame has no Enter/Esc (its buttons are not even shown).
   const keys = shortcuts && !embedded && !collapsed;
-  const hasActions = Boolean(onNeverAsk || onSkip || secondary || onUse);
+  const hasActions = Boolean(onNeverAsk || onSkip || secondary || onUse || actions);
   // A form the player opened (embedded) is closed, not declined, so it is neither.
   const optional = !required && !embedded && Boolean(onSkip);
   const shownNotes = showNotes ? notes : notes.slice(0, NOTES_SHOWN);
@@ -267,7 +277,7 @@ export function DecisionFrame({
         queued={queued}
         windowControls={embedded}
         toggle={
-          collapsible ? (
+          (row ? !pinned : collapsible) ? (
             <button
               type="button"
               className={styles.toggle}
@@ -351,6 +361,7 @@ export function DecisionFrame({
               Focus map targets
             </button>
           )}
+          {actions}
           {onNeverAsk && (
             <button
               type="button"

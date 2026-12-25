@@ -14,8 +14,14 @@ from typing import cast
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from src.api.accounts import SESSION_COOKIE, AccountStore
+from src.api.accounts import (
+    SESSION_COOKIE,
+    SOURCE_FAILURE_LIMIT,
+    SOURCE_WINDOW_SECONDS,
+    AccountStore,
+)
 from src.api.app import create_app
+from src.api.bundle import BundleApp
 from src.api.seats import SEAT_TOKEN_HEADER
 from src.core.event_store import EventStore
 from src.core.game_state import GameState, Phase, PlayerState
@@ -448,3 +454,35 @@ def test_account_and_admin_bodies_are_not_playtest_captured() -> None:
         seen = asyncio.run(run(path))
         assert seen["length"] == len(b'{"password": "correct horse battery"}')
         assert seen["request"] is None, path
+
+
+def test_many_nicks_from_one_address_are_slowed_down_and_others_are_not(tmp_path: Path) -> None:
+    """T-0884, as behind the tunnel: every visitor connects from 127.0.0.1 and only the last
+    ``X-Forwarded-For`` entry says who it is - new forged entries in front of it do not help."""
+    clock = Clock()
+    app = _app(tmp_path, public=True, clock=clock)
+    _store(app).create_admin("Root", PASSWORD)
+    _created, invite = _store(app).create_invite()
+    visitor = TestClient(BundleApp(app, tmp_path), client=("127.0.0.1", 1))
+
+    def post(path: str, body: dict[str, str], address: str) -> int:
+        headers = {"X-Forwarded-For": address}
+        return visitor.post(f"/bot/account/{path}", json=body, headers=headers).status_code
+
+    right = {"nick": "Root", "password": PASSWORD}
+    new = {"invite_token": invite, "nick": "Alice", "password": PASSWORD}
+    # A few friends behind one router: mistakes far from the limit, and a success is free.
+    for index in range(SOURCE_FAILURE_LIMIT - 1):
+        forged = f"10.0.0.{index}, 203.0.113.7"
+        assert post("login", {"nick": f"guess{index}", "password": "wrong"}, forged) == 401
+    assert post("login", right, "203.0.113.7") == 200
+    assert post("register", {**new, "invite_token": "nope"}, "203.0.113.7") == 422
+
+    assert post("login", {"nick": "another", "password": "wrong"}, "203.0.113.7") == 429
+    assert post("login", right, "127.0.0.1, 203.0.113.7") == 429
+    assert post("register", new, "203.0.113.7") == 429
+    assert post("login", right, "203.0.113.8") == 200
+    assert post("register", new, "203.0.113.8") == 201
+
+    clock.advance(SOURCE_WINDOW_SECONDS)
+    assert post("login", right, "203.0.113.7") == 200

@@ -96,7 +96,7 @@ describe("describeActivity — PAX action cards (T-0204)", () => {
       { type: "units", player_id: "p2", value: "cruiser", delta: -1 },
     ] as Activity["facts"]);
     expect(facts).toHaveLength(2);
-    expect(screen.getByText(/-1 Cruiser/)).toHaveTextContent(/Arborec: -1 Cruiser/);
+    expect(document.body).toHaveTextContent(/Arborec: -1 Cruiser/);
   });
 
   it("describes Ancient Burial Sites' exhausted planets (T-0652)", () => {

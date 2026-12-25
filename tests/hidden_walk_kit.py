@@ -685,19 +685,9 @@ EXPECTED_EMPTY_EVENT_HOOKS: dict[str, str] = {
         "red_research:pax:explore'),)"
     ): _EMPTY_SEEN,
     (
-        'src.core.hooks.agendas_pax_4.affirmation_note|event:faction.abil'
-        "ity_used:after|rule:agendas:pax:batch4|||(('ability', 'agendas:a"
-        "ffirmation:note'),)"
-    ): _EMPTY_SEEN,
-    (
         'src.core.hooks.agendas_pax_4.defense_for|event:agenda.outcome_re'
         "solved:during|agenda:defense_act|agendas:defense_act|absol|(('ag"
         "enda', 'defense_act'), ('outcome', 'for'))"
-    ): _EMPTY_SEEN,
-    (
-        'src.core.hooks.agendas_pax_4.defense_note_choice|event:faction.a'
-        "bility_used:after|rule:agendas:pax:batch4|||(('ability', 'agenda"
-        "s:defense:note'),)"
     ): _EMPTY_SEEN,
     (
         'src.core.hooks.agendas_pax_4.defense_note|event:agenda.outcome_r'

@@ -640,6 +640,8 @@ export type GameState = {
   }[];
   /** Chat proposals (R47 47.9). List open ones from here: their chat message can be gone. */
   proposals?: ProposalData[];
+  /** Promise cards (R47 47.9), as this viewer may see them. */
+  promises?: PromiseData[];
   /** Setup startowy (tajne cele, żeton Custodians, odkrycie celów) — null po zakończeniu. */
   setup?: GameSetup | null;
   /**
@@ -1810,6 +1812,23 @@ export type GamePeek = {
   agendaBottom: string | null;
 };
 
+/** What one promise says: own text and / or debt tokens (R47 47.9). */
+export type PromiseTermsData = { text: string; tg: number; commodities: number };
+
+/** A promise card `giver` -> `holder`. `hidden`: a private one of two other players (no amounts). */
+export type PromiseData = PromiseTermsData & {
+  id: number;
+  giver: string;
+  holder: string;
+  private: boolean;
+  state: "open" | "kept" | "broken";
+  /** Debt tokens per kind already returned by hand. */
+  paid: { tg?: number; commodities?: number };
+  /** The holder showed the text of a broken private promise to the table. */
+  revealed: boolean;
+  hidden: boolean;
+};
+
 /** What one player gives in a proposal; `components` has only the filled fields, engine names. */
 export type ProposalSideData = {
   components: {
@@ -1823,7 +1842,7 @@ export type ProposalSideData = {
     planets?: string[];
     captured_units?: string[];
   };
-  promises: { text: string; tg: number; commodities: number }[];
+  promises: PromiseTermsData[];
 };
 
 /** `give` = what the author gives. No `give` / `get`: a private proposal of two other players. */

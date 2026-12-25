@@ -86,6 +86,8 @@ export function useTurnActions() {
   const isAction = inAction && (isTurnPlayer || active?.active === true);
   // While a timing window is open (e.g. a secondary) the turn may not end (RULES.md 31.6).
   const windowOpen = gameState?.pendingWindow != null;
+  // A protective pause or a card that waits for Sabotage (RULES.md 54.10, 53.6): public, the same words for everybody.
+  const reactionOpen = gameState?.reactionPause != null || gameState?.heldPlay != null;
   // T-0863: the held end-of-turn window closes by itself and hands the turn over.
   const turnEndWindowOpen = isTurnEndWindow(gameState?.pendingWindow);
   // Puppets on a String: a passed player's extra action - still passed, yet acting.
@@ -160,7 +162,7 @@ export function useTurnActions() {
 
   const myCards = (cards ?? []).filter((c) => c.picked_by === active.discordId);
   const canPassNow = myCards.length === 0 || myCards.some((c) => c.exhausted);
-  const others = gameState?.pendingWindow?.windowType === "REACTION"
+  const others = reactionOpen || gameState?.pendingWindow?.windowType === "REACTION"
     ? "Wait - a reaction window is open"
     : "Wait - every player must decide on the secondary first";
   const spent = hasPassed
@@ -174,16 +176,17 @@ export function useTurnActions() {
   const turnPlayer = webData?.playerData?.find((p) => p.color === gameState?.activeTurnPlayer);
   const turnPlayerName = getPlayerFactionDisplayName(turnPlayer ?? active);
   // Why no action can start now, the farthest cause first; null = one can.
-  const offTurn = !inAction
+  const notMyTurn = !inAction
     ? "Wait for the Action phase"
     : isAction ? null : turnPlayer ? `Wait - ${turnPlayerName} is taking a turn` : "It is not your turn";
+  const offTurn = reactionOpen ? others : notMyTurn;
   const notNow = offTurn ?? (inTacticalAction
     ? "Finish your tactical action first"
     : turnEndWindowOpen ? blockers.pass : windowOpen ? others : spent);
 
   return {
     gameId, gameState, active, busy, run, dialog, setDialog, phase, inAction, isAction, isTurnPlayer, isAgenda,
-    windowOpen, turnEndWindowOpen, hasPassed, tookAction, inTacticalAction, activateMode, toggleActivateMode, canEndTurn, canPassNow, canAct, turnEndedEarly, endLabel, myEffects,
+    windowOpen, reactionOpen, turnEndWindowOpen, hasPassed, tookAction, inTacticalAction, activateMode, toggleActivateMode, canEndTurn, canPassNow, canAct, turnEndedEarly, endLabel, myEffects,
     myCards, components, forges, freeAbilities: freeAbilities ?? [],
     turnPlayerName,
     /** Phases opened by God-Mode have no step panel of their own: the old step buttons drive them. */
@@ -211,8 +214,8 @@ export function useTurnActions() {
         : "No component with an action is ready (action cards: drag from your hand)"),
       transaction: isAgenda
         ? "Trade with any player: one transaction with each player during each agenda"
-        : inAction && offTurn ? offTurn
-        : offTurn ? "Trade in your turns of the Action phase and during every agenda"
+        : inAction && notMyTurn ? notMyTurn
+        : notMyTurn ? "Trade in your turns of the Action phase and during every agenda"
         : "Sit down at the trading table: a transaction with a neighbor or debt tokens with anyone",
       expedition: offTurn ?? (windowOpen && !turnEndWindowOpen
         ? others

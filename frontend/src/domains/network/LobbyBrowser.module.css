@@ -1,69 +1,46 @@
 /*
- * The "Play" screen - same visual language as the setup scenes (Step_Players.module.css):
- * menu artwork dimmed, glass top bar and side panel, TI4 amber for decoration, the DS blue
- * accent only for focus. Lobby rows live in LobbyRow.module.css (T-0476).
+ * The "Play" screen (look T-0882): what I start on the left, the games I can enter on the right,
+ * both over the main menu's artwork. Lobby rows live in LobbyRow.module.css (T-0476).
  */
 
-
-/* ── Top bar ──────────────────────────────────────────────────────────── */
-
-
 .backButton {
-  flex-shrink: 0;
-  padding: 6px 10px;
   border: 0;
-  border-radius: var(--ds-radius-sm);
   background: transparent;
   color: var(--ds-ink);
   font-size: var(--ds-fz-sm);
   cursor: pointer;
-  transition:
-    color var(--ds-dur-fast) var(--ds-ease-standard),
-    border-color var(--ds-dur-fast) var(--ds-ease-standard);
 }
-
-.backButton:hover {
-  color: var(--ds-ink-hi);
-  border-color: var(--ds-h28);
-}
-
 
 /* ── Layout ───────────────────────────────────────────────────────────── */
 
 .content {
-  gap: var(--ds-space-md);
+  height: min(100%, 860px);
   margin-block: auto;
-  height: clamp(510px, calc(70dvh / var(--ui-scale)), 740px);
   display: flex;
   align-items: stretch;
+  gap: var(--ds-space-md);
 }
 
-.side, .main {
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-lg);
-  box-shadow: var(--ds-bevel);
-  background: var(--pg-panel);
-  padding: var(--ds-space-lg);
-}
-
-.side {
-  flex: 0 0 340px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-xl);
-  justify-content: flex-start;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
+.side,
 .main {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-md);
   overflow: auto;
+  padding: var(--ds-space-lg);
+  border: 1px solid var(--ds-h14);
+  border-radius: var(--ds-radius-lg);
+  background: color-mix(in srgb, var(--ds-deck) 88%, transparent);
+}
+
+.side {
+  flex: 0 0 clamp(360px, calc(23vw / var(--ui-scale)), 480px);
+  gap: var(--ds-space-xl);
+}
+
+.main {
+  flex: 1;
 }
 
 /* ── Side panel ───────────────────────────────────────────────────────── */
@@ -74,12 +51,11 @@
   gap: var(--ds-space-sm);
 }
 
-.sectionTitle, .listTitle {
+.sectionTitle,
+.listTitle {
   margin: 0;
-  font: 700 var(--ds-fz-sm)/1.4 var(--ds-font-display);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ds-select);
+  font: 700 var(--ds-h4) / var(--lh-xs) var(--ds-font-display);
+  color: var(--ds-cta);
 }
 
 .hint {
@@ -144,95 +120,25 @@
   color: var(--ds-red-4);
 }
 
-.segment {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.segmentItem {
-  display: flex;
+/* The two ways into a new game: the same plate, gold for the main one. */
+.modeButton {
   flex-direction: column;
-  gap: 2px;
-  padding: 9px 11px;
-  border: 1px solid var(--ds-h14);
-  border-radius: var(--ds-radius-md);
-  background: rgb(0 0 0 / 0.3);
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-height: 92px;
+  padding: 14px 18px;
   text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--ds-dur-fast) var(--ds-ease-standard),
-    background var(--ds-dur-fast) var(--ds-ease-standard);
 }
 
-.segmentItem:hover {
-  border-color: var(--ds-h35);
+.modeLabel {
+  font: 700 var(--ds-h3) / 1.2 var(--ds-font-display);
 }
 
-.segmentItemOn,
-.segmentItemOn:hover {
-  border-color: rgb(var(--ds-cta-rgb));
-  background: rgb(var(--ds-cta-rgb) / 0.12);
-}
-
-.segmentLabel {
+.modeText {
   font-size: var(--ds-fz-sm);
-  font-weight: 600;
-  color: var(--ds-ink-hi);
-}
-
-.segmentText {
-  font-size: var(--ds-fz-xs);
-  line-height: var(--ds-lh-xs);
-  color: var(--ds-ink);
-}
-
-/* The one loud button of the screen: the same amber plate as "Start game". */
-.createButton {
-  margin-top: 4px;
-}
-
-.soloButton {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 11px 36px 11px 13px;
-  border: 1px solid var(--ds-h35);
-  border-radius: var(--ds-radius-md);
-  background: var(--ds-field);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--ds-dur-fast) var(--ds-ease-standard),
-    background var(--ds-dur-fast) var(--ds-ease-standard);
-}
-
-.soloButton::after {
-  content: "→";
-  position: absolute;
-  right: 12px;
-  align-self: center;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: var(--ds-fz-lg);
-  color: var(--ds-select);
-}
-
-.soloButton:hover:not(:disabled) {
-  border-color: rgb(var(--ds-cta-rgb) / 0.8);
-  background: rgb(var(--ds-cta-rgb) / 0.08);
-}
-
-.soloLabel {
-  font-size: var(--ds-fz-md);
-  font-weight: 600;
-  color: var(--ds-ink-hi);
-}
-
-.soloText {
-  font-size: var(--text-body);
-  color: var(--ds-ink);
+  font-weight: 400;
+  line-height: var(--lh-sm);
 }
 
 .confirm {
@@ -242,14 +148,14 @@
   padding: var(--ds-space-md);
   border: 1px solid rgb(var(--ds-cta-rgb) / 0.45);
   border-radius: var(--ds-radius-md);
-  background: rgb(40 24 6 / 0.82);
+  background: color-mix(in srgb, var(--ds-cta) 14%, var(--ds-deck));
 }
 
 .confirmText {
   margin: 0;
   font-size: var(--ds-fz-sm);
   line-height: var(--ds-lh-sm);
-  color: rgb(255 222 168);
+  color: var(--ds-ink-hi);
 }
 
 .confirmActions {
@@ -296,9 +202,9 @@
   padding: 10px 14px;
   border: 1px solid rgb(var(--ds-cta-rgb) / 0.45);
   border-radius: var(--ds-radius-md);
-  background: rgb(40 24 6 / 0.82);
+  background: color-mix(in srgb, var(--ds-cta) 14%, var(--ds-deck));
   font-size: var(--ds-fz-sm);
-  color: rgb(255 222 168);
+  color: var(--ds-ink-hi);
 }
 
 .list {
@@ -367,8 +273,6 @@
 .tabLabel {
   font-size: var(--ds-fz-sm);
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--ds-ink-hi);
   white-space: nowrap;
 }
@@ -386,7 +290,7 @@
 
 .tabOn .tabCount {
   background: var(--ds-cta);
-  color: #1c1405;
+  color: var(--ds-cta-ink);
 }
 
 .searchInput {
@@ -453,18 +357,9 @@
   outline-offset: 1px;
 }
 
-.createButton:disabled,
-.soloButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.backButton:focus-visible,
-.segmentItem:focus-visible,
-.createButton:focus-visible,
-.soloButton:focus-visible {
-  outline: 2px solid var(--ds-accent);
-  outline-offset: 2px;
+.backButton:focus-visible {
+  outline: var(--ds-focus-ring);
+  outline-offset: var(--ds-focus-gap);
 }
 
 /* ── Empty list: a slow radar over the hex grid ───────────────────────── */

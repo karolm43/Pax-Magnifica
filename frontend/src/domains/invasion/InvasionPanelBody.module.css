@@ -254,7 +254,6 @@
   position: fixed;
   left: 20px;
   --invasion-top: max(
-    calc(var(--banner-slot-h, 0px) + 12px),
     calc(var(--map-viewport-top, 0px) + 12px),
     calc(var(--hud-gsp-bottom, 0px) + 12px)
   );

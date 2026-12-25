@@ -1,15 +1,21 @@
-/* Decisions sit below the banner and map tools, above chat and beside Events. */
+/* Decisions sit below the map tools, above chat and beside Events. */
 .stack {
   /* Place, width and the free height above chat (anything longer scrolls with a
      "More below" cue, T-0496): `styles/windowSlots.css`, slot `decisions-column` (T-0740). */
   position: fixed;
-  z-index: var(--z-app-modal, 3500);
+  /* Its bar stays reachable beside an open modal of the same root. */
+  z-index: calc(var(--z-app-modal, 3500) + 1);
   /* Bar, the scrolling body, the cue row: the body alone shrinks to the slot (T-0496). */
   display: flex;
   flex-direction: column;
   gap: 6px;
   /* Przezroczysta reszta kolumny nie łapie kliknięć nad mapą - tylko pasek i karty. */
   pointer-events: none;
+}
+
+/* A timed reaction is live: nothing covers the panel, not even a relic scene (T-0908). */
+.stack[data-live] {
+  z-index: var(--z-reaction, 3550);
 }
 
 /* Only the bar, the rows and the section heading catch clicks; gaps stay click-through. */
@@ -193,7 +199,7 @@
 /* Zwinięte centrum: pastylka w miejscu kolumny (prawy górny róg). */
 .pill {
   position: fixed;
-  /* The Decisions column's own corner (windowSlots.css), so an open banner is never covered. */
+  /* The Decisions column's own corner (windowSlots.css). */
   right: var(--slot-right-inset, calc(var(--activity-w, 0px) + 16px));
   top: var(--slot-right-top, calc(var(--map-viewport-top, 114px) + 60px));
   z-index: var(--z-app-modal, 3500);

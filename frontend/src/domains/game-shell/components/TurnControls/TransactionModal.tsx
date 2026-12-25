@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { IconHandStop } from "@tabler/icons-react";
 import { Button, Group, Stack, Text } from "@/ds";
 import { AppModal } from "@/shared/ui/AppModal";
@@ -7,6 +7,7 @@ import { getPlayerFactionDisplayName } from "@/entities/game/playerUtils";
 import type { PlayerData } from "@/entities/data/types";
 import { useBoardEditor, useTransactionState } from "@/api/useBoardEditor";
 import { useGameState } from "@/api/useGameState";
+import { useAppStore } from "@/state/appStore";
 import { PromiseDots, isEmptySide } from "./transactionItems";
 import { TradingFooter, TradingTable, useTableGuard } from "./TradingTable";
 import styles from "./TransactionModal.module.css";
@@ -93,6 +94,23 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
     setPartnerId(id);
     if (!tableWith(id)) run(() => openTable(me.discordId, id));
   };
+  // Opened for one player (portrait menu, an agreed proposal): sit down with them once the tables are
+  // known. No dependency list: it waits for a fresh, idle view.
+  const talk = useAppStore((s) => s.playerTalk);
+  const [asked, setAsked] = useState<typeof talk>(null);
+  const countWindow = useAppStore((s) => s.countTransactionWindow);
+  useEffect(() => {
+    countWindow(1);
+    return () => countWindow(-1);
+  }, [countWindow]);
+  useEffect(() => {
+    if (talk?.topic !== "trade" || !tradeState || stale || isBusy()) return;
+    // StrictMode runs this twice with the same `talk`; the store already knows that it is done.
+    if (useAppStore.getState().playerTalk !== talk) return;
+    useAppStore.getState().endTalk();
+    setAsked(talk);
+    if (others.some((p) => p.discordId === talk.partner)) pick(talk.partner);
+  });
   const noteFor = (id: string): string | undefined => {
     const view = viewOf(id);
     if (tableWith(id)) return "at the table";
@@ -131,6 +149,7 @@ export function TransactionModal({ opened, onClose, gameId, me, players }: Props
     <AppModal
       floating
       minimizable
+      restore={asked}
       opened={opened}
       onClose={onClose}
       title="Transaction"

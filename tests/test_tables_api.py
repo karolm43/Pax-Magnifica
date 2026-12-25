@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import re
 import shutil
@@ -29,11 +30,13 @@ from src.api.accounts import SESSION_COOKIE, AccountStore
 from src.api.app import create_app
 from src.api.connection_manager import ConnectionManager
 from src.api.context import (
+    SEATS_META_KEY,
     TABLE_HEADER,
     UNKNOWN_TABLE_DETAIL,
     get_ctx,
     table_optional_request,
 )
+from src.api.routers import tables as tables_routes
 from src.api.routers.tables import HUB_CHAT_LIMIT, MAX_OPEN_TABLES_PER_ACCOUNT
 from src.api.seats import SEAT_TOKEN_HEADER, Identity, SeatRegistry
 from src.api.tables import TABLE_CLOSE_CODE, TableRegistry
@@ -195,7 +198,101 @@ def test_only_creator_before_start_or_admin_may_delete(tmp_path: Path) -> None:
     ctx.seats.mark_game_started()
     assert alice.delete(f"/tables/{second['table_id']}").status_code == 403
     assert admin.delete(f"/tables/{second['table_id']}").status_code == 200
-    assert second["table_id"] not in [t["table_id"] for t in _listed(admin)]
+    # The admin also sees a closing table; its row goes in the background, after the answer.
+    _poll_until(lambda: second["table_id"] not in [t["table_id"] for t in _listed(admin)], admin)
+
+
+def test_a_table_that_starts_during_the_delete_stays(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-0895: the phase is read again under the game lock, right before the close."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    table_id = _create(alice, "Starting")["table_id"]
+    assert _join(alice, table_id).status_code == 200
+    real_phase = tables_routes._phase_async
+
+    async def start_after_the_check(ctx: Any) -> tuple[bool, bool]:
+        phase = await real_phase(ctx)
+        ctx.seats.mark_game_started()
+        return phase
+
+    monkeypatch.setattr(tables_routes, "_phase_async", start_after_the_check)
+    refused = alice.delete(f"/tables/{table_id}")
+    assert refused.status_code == 403, refused.text
+    assert app.state.tables.entry(table_id) is not None
+    assert [t["closing"] for t in _listed(alice) if t["table_id"] == table_id] == [False]
+    assert admin.delete(f"/tables/{table_id}").status_code == 200
+
+
+def test_a_former_host_does_not_delete_a_finished_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Attempt 2: the host is read again under the lock, like the phase."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Finished")["table_id"]
+    tables, store = app.state.tables, _store(app)
+    ctx = tables.get(table_id)
+    ctx.service.replace_state(
+        GameState(players={"p1": PlayerState(player_id="p1", faction="sol")}, winner_id="p1"),
+        label="test:finished",
+    )
+
+    def make_host(account_id: int) -> None:
+        store.set_table_host(table_id, account_id)
+        tables.set_table_host(table_id, account_id)
+
+    make_host(bob_id)
+    real_phase = tables_routes._phase_async
+    checks = 0
+
+    async def new_host_after_the_check(ctx: Any) -> tuple[bool, bool]:
+        nonlocal checks
+        checks += 1
+        phase = await real_phase(ctx)
+        if checks == 1:
+            make_host(alice_id)
+        return phase
+
+    monkeypatch.setattr(tables_routes, "_phase_async", new_host_after_the_check)
+    refused = bob.delete(f"/tables/{table_id}")
+    assert refused.status_code == 403, refused.text
+    assert tables.entry(table_id) is not None
+    assert alice.delete(f"/tables/{table_id}").status_code == 200
+
+
+def test_a_former_host_does_not_retry_a_close(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Attempt 3: also the retry branch asks for the host under the lock."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Half closed")["table_id"]
+    tables, store = app.state.tables, _store(app)
+    store.set_table_host(table_id, bob_id)
+    tables.set_table_host(table_id, bob_id)
+    store.mark_table_closing(table_id)  # marked, but the close itself never began
+    real, reads = store.get_table, 0
+
+    def new_host_after_the_first_read(wanted: str) -> Any:
+        nonlocal reads
+        row = real(wanted)
+        reads += 1
+        if reads == 1:
+            store.set_table_host(table_id, alice_id)
+            tables.set_table_host(table_id, alice_id)
+        return row
+
+    monkeypatch.setattr(store, "get_table", new_host_after_the_first_read)
+    assert bob.delete(f"/tables/{table_id}").status_code == 403
+    assert tables.entry(table_id) is not None
+    assert alice.delete(f"/tables/{table_id}").status_code == 200
 
 
 def test_creator_leaving_before_start_hands_over_then_empty_table_closes(
@@ -294,6 +391,108 @@ def _ws_token_dead(app: FastAPI, table_id: str, token: str) -> int:
         headers={**_table_headers(table_id), SEAT_TOKEN_HEADER: token, **REMOTE},
     )
     return res.status_code
+
+
+def test_rotate_then_block_ends_both_links(tmp_path: Path) -> None:
+    """T-0895: the rotated link follows the account: it comes back by login, a block ends it."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Rotated")["table_id"]
+    host, guest = _join(alice, table_id).json(), _join(bob, table_id).json()
+    seats = app.state.tables.get(table_id).seats
+    seats.bind({"p1": host["member_id"], "p2": guest["member_id"]})
+    seats.mark_game_started()
+    old, new = guest["token"], seats.rotate("p2")
+
+    assert [_ws_token_dead(app, table_id, token) for token in (old, new)] == [401, 200]
+    back = _join(bob, table_id).json()
+    assert (back["token"], back["player_id"]) == (new, "p2")
+    assert admin.post(f"/admin/accounts/{bob_id}/block", json={}).status_code == 200
+    assert [_ws_token_dead(app, table_id, token) for token in (old, new)] == [401, 401]
+
+
+@pytest.mark.parametrize(
+    "blocked", ["during the game", "while the server was off", "deleted while it was off"]
+)
+@pytest.mark.parametrize("who", ["host", "guest"])
+def test_links_rotated_by_the_old_code_end_with_a_block(
+    tmp_path: Path, who: str, blocked: str
+) -> None:
+    """Attempt 2: the old code gave the SEAT a new link and left the player with the old one.
+    After the update the player keeps the seat with the new link, until the account is blocked."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Before the fix")["table_id"]
+    host, guest = _join(alice, table_id), _join(bob, table_id)
+    seat = _seat(table_id, host)
+    assert alice.put("/lobby/draft", json=_draft(), headers=seat).status_code == 200
+    # A third account waits without a slot: it must not hide whose the host's link is.
+    dave, _dave_id = _account(app, admin, "Dave")
+    waiting = _join(dave, table_id).json()["token"]
+    assert alice.post("/game/new", json=NEW_GAME, headers=seat).status_code == 200
+    assert alice.post("/lobby/seat", headers=seat).status_code == 200
+    ctx = app.state.tables.get(table_id)
+    file = json.loads(ctx.seats.to_json())
+    del file["links_follow_members"]
+    file["seats"] = {"p1": "new-link-of-alice", "p2": "new-link-of-bob"}
+    ctx.service.set_meta(SEATS_META_KEY, json.dumps(file))
+
+    old = (host if who == "host" else guest).json()["token"]
+    new = "new-link-of-alice" if who == "host" else "new-link-of-bob"
+    other = "new-link-of-bob" if who == "host" else "new-link-of-alice"
+    account_id, player_id = (alice_id, "p1") if who == "host" else (bob_id, "p2")
+    if blocked == "while the server was off":
+        _store(app).block_account(account_id)
+    elif blocked == "deleted while it was off":
+        _store(app).delete_account(account_id)
+    second = _app(tmp_path)
+
+    def status(token: str) -> int:
+        return _ws_token_dead(second, table_id, token)
+
+    if blocked == "during the game":
+        assert (status(old), status(new)) == (401, 200)
+        members = second.state.tables.get(table_id).seats.members()
+        assert {m.account_id: m.token for m in members}[account_id] == new
+        browser = enter_client(second)
+        _login(second, browser, "Alice" if who == "host" else "Bob")
+        back = _join(browser, table_id).json()
+        assert (back["token"], back["player_id"]) == (new, player_id)
+        reloaded = enter_client(second)
+        _login(second, reloaded, "Root")
+        block = reloaded.post(f"/admin/accounts/{account_id}/block", json={})
+        assert block.status_code == 200, block.text
+    assert (status(old), status(new)) == (401, 401)
+    assert (status(other), status(waiting)) == (200, 200)  # the others go on
+
+
+def test_block_removes_a_spectator_of_a_running_game(tmp_path: Path) -> None:
+    """T-0895: ``POST /lobby/watch`` links the account, so a block closes the watching too."""
+    running = GameState(
+        phase=Phase.ACTION, players={"p1": PlayerState(player_id="p1", faction="sol")}
+    )
+    app = _app(tmp_path, initial_state=running)
+    admin = _admin(app)
+    bob, bob_id = _account(app, admin, "Bob")
+    watched = bob.post("/lobby/watch", json={"name": "Bob"}, headers=REMOTE)
+    assert watched.status_code == 200, watched.text
+    link = {SEAT_TOKEN_HEADER: watched.json()["token"], **REMOTE}
+    stranger = enter_client(app)  # the link alone, without Bob's login
+    assert stranger.get("/state", headers=link).status_code == 200
+    with stranger.websocket_connect(
+        f"/ws?token={watched.json()['token']}", headers=REMOTE
+    ) as socket:
+        assert socket.receive_json()
+        assert admin.post(f"/admin/accounts/{bob_id}/block", json={}).status_code == 200
+        assert app.state.ctx.seats.spectators() == []
+        assert stranger.get("/state", headers=link).status_code == 401
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_json()
+    assert closed.value.code == 4401
 
 
 def test_block_reset_and_delete_kill_seat_tokens_and_sockets_at_every_table(
@@ -2008,6 +2207,7 @@ def test_severing_a_pending_table_counts_in_flight_and_clears_its_host(
             return {
                 "in_flight_during_kick": during,
                 "registry_host": app.state.tables.table_host(table_id),
+                "seats_host": pending.ctx.seats.host_account_id,
                 "db_host": meta.host_account_id if meta else None,
             }
 
@@ -2018,6 +2218,7 @@ def test_severing_a_pending_table_counts_in_flight_and_clears_its_host(
         app.state.ctx.service.close()
     assert result["in_flight_during_kick"] >= 1
     assert result["registry_host"] is None
+    assert result["seats_host"] is None
     assert result["db_host"] is None
 
 
@@ -2923,10 +3124,10 @@ def test_cancelled_close_all_keeps_the_socket_for_the_retry() -> None:
         )
 
     after_cancel, final_count, closed_with, calls = asyncio.run(scenario())
-    assert after_cancel == 3  # first removed; second/broken/gone still registered
+    assert after_cancel == 1  # closed side by side: only the unfinished one is still registered
     assert final_count == 0
     assert closed_with == [1001, 1001, None, None]
-    assert calls == [1, 2, 1, 1]  # second: cancelled attempt + the retry's close
+    assert calls == [1, 1, 1, 1]  # the retry joins the close that is still running
 
 
 def test_sever_on_a_store_closed_table_skips_the_kick_but_clears_host_and_sockets(
@@ -2993,3 +3194,390 @@ def test_sever_on_a_store_closed_table_skips_the_kick_but_clears_host_and_socket
     assert names == ["Bob"]  # kick skipped: the check on open will judge
     assert host_after is None
     assert socket_code == 4401
+
+
+# --- T-0884: server hardening before the first online game ----------------------------------
+
+NEW_GAME = {"players": [{"faction_id": "sol"}, {"faction_id": "arborec"}]}
+
+
+def _seat(table_id: str, joined: Any) -> dict[str, str]:
+    return {**_table_headers(table_id), SEAT_TOKEN_HEADER: joined.json()["token"]}
+
+
+def _draft(seats: int = 2) -> dict[str, Any]:
+    """The first draft PUT of the room (``setupSync.ts``)."""
+    slot = {"name": "", "controlType": "HUMAN", "factionId": "", "color": "", "seat": None}
+    slots = [dict(slot) for _ in range(seats)]
+    return {"draft": {"slots": slots, "owners": ["host"], "mapString": "", "step": 0}}
+
+
+@pytest.mark.parametrize("where", ["public table", "network", "network, only watched"])
+def test_running_game_is_not_replaced_by_a_second_new_game(tmp_path: Path, where: str) -> None:
+    app = _app(tmp_path, public=where == "public table")
+    if where == "public table":
+        alice, _alice_id = _account(app, _admin(app), "Alice")
+        table_id = _create(alice, "Running")["table_id"]
+        client, headers = alice, _seat(table_id, _join(alice, table_id))
+        ctx = app.state.tables.get(table_id)
+    else:
+        client, headers, ctx = enter_client(app), {}, app.state.ctx
+        assert client.post("/lobby/open", json={"reset": True}).status_code == 200
+        if where == "network":
+            guest = client.post("/lobby/join", json={"name": "Guest"}, headers=REMOTE)
+            assert guest.status_code == 200, guest.text
+    assert client.post("/game/new", json=NEW_GAME, headers=headers).status_code == 200
+    if where == "network, only watched":
+        watch = client.post("/lobby/watch", json={"name": "Watcher"}, headers=REMOTE)
+        assert watch.status_code == 200, watch.text
+    before = (ctx.save_name, ctx.service.current_seq(), ctx.service.current_state())
+
+    again = client.post("/game/new", json=NEW_GAME, headers=headers)
+    assert again.status_code == 409
+    assert "already started" in again.json()["detail"]
+    assert (ctx.save_name, ctx.service.current_seq(), ctx.service.current_state()) == before
+
+    # A deliberate new lobby still opens the way to the next game.
+    assert client.post("/lobby/open", json={"reset": True}, headers=headers).status_code == 200
+    assert client.post("/game/new", json=NEW_GAME, headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize("solo_vs_bots", [False, True])
+def test_solo_game_may_still_be_replaced(tmp_path: Path, solo_vs_bots: bool) -> None:
+    """Also "Solo vs bots", which opens an unlisted lobby with only the host in it."""
+    client = enter_client(_app(tmp_path, public=False))
+    if solo_vs_bots:
+        opened = client.post("/lobby/open", json={"reset": True, "listed": False})
+        assert opened.status_code == 200, opened.text
+        draft = _draft()
+        draft["draft"]["slots"][1]["controlType"] = "BOT"
+        assert client.put("/lobby/draft", json=draft).status_code == 200
+    human, bot = NEW_GAME["players"]
+    players = [human, {**bot, "control_type": "BOT", "difficulty": "EASY"}]
+    for _ in range(2):
+        assert client.post("/game/new", json={"players": players}).status_code == 200
+        assert client.post("/lobby/seat").status_code == 200
+
+
+@pytest.mark.parametrize("visibility", ["public", "private"])
+def test_seat_of_one_account_does_not_work_with_the_login_of_another(
+    tmp_path: Path, visibility: str
+) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    bob, _bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Mixed", visibility)["table_id"]
+    seat = _seat(table_id, _join(alice, table_id))
+    ctx = app.state.tables.get(table_id)
+    ctx.seats.bind({"p1": "host"})
+    state = GameState(
+        phase=Phase.ACTION,
+        active_player_id="p1",
+        players={
+            "p1": PlayerState(player_id="p1", faction="sol", color="blue"),
+            "p2": PlayerState(player_id="p2", faction="arborec", color="green"),
+        },
+    )
+    state.players["p1"].private.action_cards = ["zz_alice_card"]
+    ctx.service.replace_state(state, label="test:seat")
+    url = f"/ws?table={table_id}&token={seat[SEAT_TOKEN_HEADER]}"
+
+    # Bob's browser with Alice's token: Bob stays logged in, the seat is not his.
+    seq = ctx.service.current_seq()
+    assert bob.get("/account/me", headers=seat).json()["nick"] == "Bob"
+    if visibility == "private":
+        for res in (bob.get("/state", headers=seat), bob.post("/turn/pass", headers=seat)):
+            assert (res.status_code, res.json()["detail"]) == (404, UNKNOWN_TABLE_DETAIL)
+    else:
+        me = bob.get("/network/me", headers=seat).json()
+        assert (me["account"], me["player_id"], me["host"]) == (True, None, False)
+        assert "zz_alice_card" not in bob.get("/state", headers=seat).text
+        assert bob.post("/turn/pass", headers=seat).status_code == 403
+        with bob.websocket_connect(url) as socket:
+            assert "zz_alice_card" not in str(socket.receive_json())
+            # The registry changes: the open socket is resolved again, never as Alice.
+            assert "p1" not in ctx.manager.player_ids()
+            ctx.manager.mark_stale()
+            assert "p1" not in ctx.manager.player_ids()
+    assert ctx.service.current_seq() == seq
+
+    # Alice in her own browser, and her link in a browser without any login (as before).
+    for client in (alice, enter_client(app)):
+        assert client.get("/network/me", headers=seat).json()["player_id"] == "p1"
+        assert "zz_alice_card" in client.get("/state", headers=seat).text
+        with client.websocket_connect(url) as socket:
+            assert "zz_alice_card" in str(socket.receive_json())
+
+
+def test_seat_without_an_account_works_with_any_login(tmp_path: Path) -> None:
+    """A LAN guest or an invite link: nobody's account is behind the seat."""
+    app = _app(tmp_path)
+    bob, _bob_id = _account(app, _admin(app), "Bob")
+    seats = app.state.ctx.seats
+    guest = seats.join("Guest")
+    seats.bind({"p1": guest.member_id})
+    me = bob.get("/network/me", headers={SEAT_TOKEN_HEADER: guest.token}).json()
+    assert (me["account"], me["player_id"]) == (True, "p1")
+
+
+def test_creator_and_one_friend_start_a_game_with_two_people(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Two of us")["table_id"]
+    host = _seat(table_id, _join(alice, table_id))
+    put = alice.put("/lobby/draft", json=_draft(), headers=host)
+    assert put.status_code == 200, put.text
+    assert put.json()["draft"]["owners"] == ["host", None]
+    assert put.json()["draft"]["slots"][0]["name"] == "Alice"
+
+    joined = _join(bob, table_id)
+    guest = _seat(table_id, joined)
+    lobby = alice.get("/lobby", headers=host).json()
+    assert lobby["you"] == "host"
+    assert lobby["draft"]["owners"] == ["host", joined.json()["member_id"]]
+    # The creator leads the room, the friend edits only the own seat.
+    step = alice.patch("/lobby/draft", json={"step": 1}, headers=host)
+    assert step.status_code == 200, step.text
+    assert bob.patch("/lobby/draft", json={"step": 2}, headers=guest).status_code == 403
+
+    assert alice.post("/game/new", json=NEW_GAME, headers=host).status_code == 200
+    seated = alice.post("/lobby/seat", headers=host)
+    assert seated.status_code == 200, seated.text
+    (view,) = _listed(bob)
+    assert {m["player_id"]: m["account_id"] for m in view["members"]} == {
+        "p1": alice_id,
+        "p2": bob_id,
+    }
+    me = alice.get("/network/me", headers=host).json()
+    assert (me["player_id"], me["host"], me["spectator"]) == ("p1", True, False)
+    friend = bob.get("/network/me", headers=guest).json()
+    assert (friend["player_id"], friend["host"]) == ("p2", False)
+    # Another browser of the creator gets the same seat, not one more.
+    again = _join(alice, table_id).json()
+    assert (again["token"], again["player_id"]) == (host[SEAT_TOKEN_HEADER], "p1")
+
+
+def test_new_host_keeps_the_own_seat_and_the_old_host_seat_is_free(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    bob, _bob_id = _account(app, admin, "Bob")
+    carol, _carol_id = _account(app, admin, "Carol")
+    table_id = _create(alice, "Hand over")["table_id"]
+    host = _seat(table_id, _join(alice, table_id))
+    assert alice.put("/lobby/draft", json=_draft(3), headers=host).status_code == 200
+    guest = _seat(table_id, _join(bob, table_id))
+    pick = bob.patch(
+        "/lobby/draft", json={"slots": {"1": {"factionId": "sol"}}}, headers=guest
+    )
+    assert pick.status_code == 200, pick.text
+
+    assert alice.post(f"/tables/{table_id}/leave", json={}).status_code == 200
+    lobby = bob.get("/lobby", headers=guest).json()
+    assert (lobby["you"], lobby["draft"]["owners"]) == ("host", [None, "host", None])
+    slots = lobby["draft"]["slots"]
+    assert [slot["name"] for slot in slots] == ["", "Bob", ""]
+    assert slots[1]["factionId"] == "sol"
+    # The next one takes the free seat; nobody sits twice.
+    member = _join(carol, table_id).json()["member_id"]
+    owners = bob.get("/lobby", headers=guest).json()["draft"]["owners"]
+    assert owners == [member, "host", None]
+
+
+def _old_seats(ctx: Any) -> str:
+    """The seat file as written before T-0884: Alice (the host) owns both slots of a
+    two-player table and Bob waits without one."""
+    old = cast(dict[str, Any], json.loads(ctx.seats.to_json()))
+    alice = next(m["member_id"] for m in old["members"] if m["name"] == "Alice")
+    old["draft"]["owners"] = ["host", alice]
+    old["draft"]["slots"][1]["name"] = "Alice"
+    return json.dumps(old)
+
+
+@pytest.mark.parametrize("draft", ["two seats for the host", "damaged"])
+def test_waiting_table_from_an_old_save_starts_with_two_people_after_a_restart(
+    tmp_path: Path, draft: str
+) -> None:
+    """The creator only reloads the room: nobody joins between the restart and the start."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, alice_id = _account(app, admin, "Alice")
+    bob, bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Old save")["table_id"]
+    host, guest = _seat(table_id, _join(alice, table_id)), _seat(table_id, _join(bob, table_id))
+    assert alice.put("/lobby/draft", json=_draft(), headers=host).status_code == 200
+    ctx = app.state.tables.get(table_id)
+    old = _old_seats(ctx)
+    if draft == "damaged":
+        old = json.dumps({**json.loads(old), "draft": {"slots": []}})
+    ctx.service.set_meta(SEATS_META_KEY, old)
+
+    second = _app(tmp_path)
+    reloaded = enter_client(second)
+    _login(second, reloaded, "Alice")
+    assert table_id in [t["table_id"] for t in _listed(reloaded)]  # the server is up either way
+    if draft == "damaged":
+        return
+    lobby = reloaded.get("/lobby", headers=host).json()
+    assert lobby["draft"]["owners"][1] == "host"
+    assert [slot["name"] for slot in lobby["draft"]["slots"]] == ["Bob", "Alice"]
+    assert reloaded.post("/game/new", json=NEW_GAME, headers=host).status_code == 200
+    assert reloaded.post("/lobby/seat", headers=host).status_code == 200
+    view = next(t for t in _listed(reloaded) if t["table_id"] == table_id)
+    assert {m["player_id"]: m["account_id"] for m in view["members"]} == {
+        "p1": bob_id,
+        "p2": alice_id,
+    }
+    assert reloaded.get("/network/me", headers=host).json()["player_id"] == "p2"
+    assert reloaded.get("/network/me", headers=guest).status_code == 200
+
+
+def test_old_waiting_save_loaded_into_a_running_server_starts_with_two_people(
+    tmp_path: Path,
+) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    bob, _bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "Loaded")["table_id"]
+    host = _seat(table_id, _join(alice, table_id))
+    _join(bob, table_id)
+    assert alice.put("/lobby/draft", json=_draft(), headers=host).status_code == 200
+    ctx = app.state.tables.get(table_id)
+    ctx.seats.load(_old_seats(ctx))  # what "Load game" does with the seat file
+    assert alice.post("/game/new", json=NEW_GAME, headers=host).status_code == 200
+    version = alice.get("/lobby", headers=host).json()["draft"]["version"]
+    seated = alice.post("/lobby/seat", headers=host)
+    assert seated.status_code == 200, seated.text
+    assert {m["name"]: m["player_id"] for m in seated.json()["members"]} == {
+        "Alice": "p1",
+        "Bob": "p2",
+    }
+    # ``setupSync.ts`` ignores a draft whose version did not grow.
+    assert seated.json()["draft"]["version"] > version
+
+
+def test_older_save_does_not_bring_a_former_host_back(tmp_path: Path) -> None:
+    """The host's account is blocked during the game; then an admin loads the table's older
+    save, whose seat file still names that host."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, alice_id = _account(app, admin, "Alice")
+    table_id = _create(alice, "No host")["table_id"]
+    host = _seat(table_id, _join(alice, table_id))
+    ctx = app.state.tables.get(table_id)
+    ctx.service.set_meta(
+        SEATS_META_KEY,
+        json.dumps({**json.loads(ctx.seats.to_json()), "host_account_id": alice_id}),
+    )
+    older = ctx.save_name
+    assert alice.post("/game/new", json=NEW_GAME, headers=host).status_code == 200
+    assert ctx.save_name != older
+    assert admin.post(f"/admin/accounts/{alice_id}/block", json={}).status_code == 200
+    assert (ctx.seats.host_account_id, app.state.tables.table_host(table_id)) == (None, None)
+
+    loaded = admin.post("/saves/load", json={"name": older}, headers=_table_headers(table_id))
+    assert loaded.status_code == 200, loaded.text
+    assert ctx.save_name == older
+    assert (ctx.seats.host_account_id, app.state.tables.table_host(table_id)) == (None, None)
+    ctx.seats.persist_now()
+    assert "host_account_id" not in json.loads(ctx.service.get_meta(SEATS_META_KEY))
+
+
+@pytest.mark.parametrize("how", ["left", "emptied", "blocked", "deleted", "blocked in game"])
+def test_seats_forget_a_host_without_a_successor(tmp_path: Path, how: str) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, alice_id = _account(app, admin, "Alice")
+    table_id = _create(alice, "No successor")["table_id"]
+    host = _seat(table_id, _join(alice, table_id))
+    assert alice.put("/lobby/draft", json=_draft(), headers=host).status_code == 200
+    ctx = app.state.tables.get(table_id)
+    if how not in ("emptied", "blocked"):  # somebody stays, but nobody who could host
+        ctx.seats.join("Ghost", account_id=999_999)
+    if how == "blocked in game":
+        assert alice.post("/game/new", json=NEW_GAME, headers=host).status_code == 200
+    save = tmp_path / "saves" / "tables" / table_id / str(ctx.save_name)
+
+    def saved_names() -> list[str]:
+        store = EventStore(save)
+        try:
+            seats = json.loads(store.get_meta(SEATS_META_KEY) or "{}")
+        finally:
+            store.close()
+        return [slot["name"] for slot in seats["draft"]["slots"]]
+
+    assert ctx.seats.host_account_id == alice_id
+    assert "Alice" in saved_names()
+    if how in ("left", "emptied"):
+        res = alice.post(f"/tables/{table_id}/leave", json={})
+    elif how == "deleted":
+        res = admin.delete(f"/admin/accounts/{alice_id}")
+    else:
+        res = admin.post(f"/admin/accounts/{alice_id}/block", json={})
+    assert res.status_code == 200, res.text
+    assert ctx.seats.host_account_id is None
+    assert "Alice" not in saved_names()
+
+
+def test_new_host_without_a_seat_takes_over_the_seat_and_its_name(tmp_path: Path) -> None:
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    bob, _bob_id = _account(app, admin, "Bob")
+    table_id = _create(alice, "One chair")["table_id"]
+    host = _seat(table_id, _join(alice, table_id))
+    assert alice.put("/lobby/draft", json=_draft(1), headers=host).status_code == 200
+    guest = _seat(table_id, _join(bob, table_id))  # full: Bob waits without a slot
+    assert alice.post(f"/tables/{table_id}/leave", json={}).status_code == 200
+    draft = bob.get("/lobby", headers=guest).json()["draft"]
+    assert (draft["owners"], draft["slots"][0]["name"]) == (["host"], "Bob")
+
+
+def test_spectator_leaves_in_the_order_of_the_frontend_and_frees_the_slot(
+    tmp_path: Path,
+) -> None:
+    """``SpectatorPill``: ``/lobby/leave`` with the watch token first, then the table."""
+    app = _app(tmp_path)
+    admin = _admin(app)
+    alice, _alice_id = _account(app, admin, "Alice")
+    carol, _carol_id = _account(app, admin, "Carol")
+    table_id = _create(alice, "Watched")["table_id"]
+    host = _seat(table_id, _join(alice, table_id))
+    assert alice.post("/game/new", json=NEW_GAME, headers=host).status_code == 200
+    ctx = app.state.tables.get(table_id)
+    for client in (carol, admin):  # an admin carries host rights and still only watches
+        joined = _join(client, table_id)
+        assert joined.json()["spectator"] is True
+        assert ctx.seats.spectator_count() == 1
+        watch = _seat(table_id, joined)
+        assert client.post("/lobby/leave", json={}, headers=watch).status_code == 200
+        assert ctx.seats.spectator_count() == 0
+        # The browser has dropped the token by now; the login is enough.
+        left = client.post(
+            f"/tables/{table_id}/leave", json={}, headers=_table_headers(table_id)
+        )
+        assert left.status_code == 200, left.text
+        assert ctx.seats.spectator_count() == 0
+        assert client.get("/network/me", headers=watch).json()["spectator"] is False
+
+
+def test_one_account_is_never_bound_to_two_seats() -> None:
+    seats = SeatRegistry(network=True, now=lambda: 0.0)
+    seats.set_host_account(1)
+    alice, guest = seats.join("Alice", account_id=1), seats.join("Guest")
+    for twice in (
+        {"p1": "host", "p2": alice.member_id},
+        {"p1": alice.member_id, "p2": alice.member_id},
+    ):
+        with pytest.raises(ValueError, match="one seat"):
+            seats.bind(twice)
+        assert not seats.in_game  # refused before anything changed
+    seats.bind({"p1": "host", "p2": guest.member_id})
+    assert (seats.member_seat(alice.member_id), seats.member_seat(guest.member_id)) == (
+        "p1",
+        "p2",
+    )
