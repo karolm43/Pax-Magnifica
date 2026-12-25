@@ -76,7 +76,6 @@ export function BattleSignatureFx({
     : undefined;
   return (
     <div
-      key={run.id}
       className={fx.layer}
       data-mark={run.recipe.mark}
       data-side={side}
@@ -87,8 +86,8 @@ export function BattleSignatureFx({
         "--fx-ms": `${run.recipe.ms}ms`,
       })}
     >
-      {run.recipe.dim ? <i className={fx.dim} style={vars({ "--dim": run.recipe.dim })} /> : null}
-      <div className={fx.anchor} data-side={side}>
+      {run.recipe.dim ? <i key={`dim-${run.id}`} className={fx.dim} style={vars({ "--dim": run.recipe.dim })} /> : null}
+      <div key={run.id} className={fx.anchor} data-side={side}>
         <svg className={fx.mark} viewBox="-200 -150 400 300" preserveAspectRatio="xMidYMid meet">
           <SignatureGlyph
             name={run.recipe.mark}

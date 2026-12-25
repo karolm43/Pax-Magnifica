@@ -122,6 +122,20 @@ uv run pytest -q tests/test_signature_fx_guard.py
 
 ## Progress
 
+- Follow-up started 2026-12-25 12:26:17 CET. `KeyMomentStage.tsx:772,860`: intake can append in the same commit that releases an older card. Next: remove only the released prefix and verify the two-card order under StrictMode.
+- Prefix release and `KeyMomentStage.weld.test.tsx:285` written. Temporarily restored the old clear for the targeted anti-vacuity run.
+- Old clear lost the Shard status at `KeyMomentStage.weld.test.tsx:301`. Restored the functional slice. Next: app TypeScript, two-file ESLint and KeyMoments Vitest.
+- App TypeScript and all 395 KeyMoments tests passed. Removed a redundant test-only non-null assertion at `KeyMomentStage.weld.test.tsx:297`; next: recheck lint.
+- Follow-up ended 2026-12-25 12:28:33 CET. ESLint passed on both files. Ready for review.
+
+- Attempt 2 started 2026-12-25 12:11:27 CET on `anim-lane`. Functional fixes only. Next: trace `KeyMomentStage.tsx:160` and all card recipes against live notes; no local graph.
+- Traced all eight card recipes. `control.py:132` can draw a relic on first Fracture control, including Quantumcore (`relics_passive.py:470`); `movement.py:454` says `jumped`; `triggers.py:340` adds the automatic gain note. Next: use the parking queue and exercise the real stage/layer with these facts.
+- `KeyMomentStage.tsx:161` now resolves the variant for parking; all card recipes wait, repair does not. `MahactFxMarks.tsx:106` keeps the lock with no stacks and scopes gradients per instance. `HeroFxMarks.tsx:1081` no longer makes up a token. Battle keys and weapon lookup updated. The edit tool denied `tests/test_signature_fx_guard.py:19` even separately; orchestrator needs to add `|relics`. Next: regression tests and temporary production reversions.
+- Added stage-to-layer and battle tests (`KeyMomentStage.weld.test.tsx:202`, `BattleSignatureFx.test.tsx:37`), missing-victim and gradient coverage. Next: targeted mutation run (temporarily reverse endpoints, parking, keys, token and prison), restore, then QA. R64 rows now present.
+- First mutation run: nine intended failures; Starlancer's failing SVG matcher threw instead of printing the diff (`signatureMarks.test.tsx:28`). Restored all except the token fallback for a numeric assertion. Guard 2 pass / 1 fail: the three relics only. Next: check remaining card flags, restore, run final checks.
+- Second mutation run confirmed the false token (1 instead of 0), early cards and absent repair (`KeyMomentStage.weld.test.tsx:225`). All temporary mutations restored. Next: scoped Vitest, changed-file ESLint and app TypeScript.
+- Attempt 2 ended 2026-12-25 12:23:14 CET. Frontend QA green (1,170 tests); only the denied guard edit remains. A read-only check with `|relics` added to `tests/test_signature_fx_guard.py:19` found zero discrepancies. Next: orchestrator applies that line and reruns the guard.
+
 - Part 2 started 2026-12-25 01:16:42 CET at `a4c1d99e`. Part 1 watched and approved with the direction above. First: Airo Shir Aur, `leaders/pok.json:1110`, `cardLore.ts:22`.
 - `activity.py:1301` identifies the fleet by its loss at the origin; `MahactFxMarks.tsx:65` now draws the arriving stacks in that player's colours under the Archon's hand. Next: visual inspection and planets. `DevFxPage.catalog.ts:145` named Arinam, not Meer; `PlanetCirclesLayer.tsx:30` gives token worlds their own centres. Check these against the painted map.
 - First three-frame visual pass: Meer and Avernus line up with the planet art. Replaced the transient ocean with a held blue disc and tightened the hero preview onto both hexes. `SignatureShot.module.css:17` now winds up before launch, `BattleVolley.tsx:1210` times the reaction to arrival; revisited Starlancer, Gravleash, Devotion and launch. Next: visual checks, then the remaining notes (`triggers.py:340` supplies implicit notes).
@@ -372,3 +386,40 @@ Blood Ties: nothing to add. `winnu.py:155` is permission, not a second Custodian
 - Tests cover wrong notes, repeat use, expiry, a mid-animation feed refresh, both surfaces of the landing, the recorded Silver Flame outcomes, gain/loss on transfer, private gate visibility, tokens and both jump endpoints. No full suites, Playwright behaviour suite, live multiplayer/reload or separate 1080p pass. Visual inspection used the running gallery at 2560×1440, not live events.
 - `uv run pytest -q tests/test_signature_fx_guard.py`: 2 passed, `test_every_recipe_has_a_row` failed. All 19 missing keys have a proposed row in this ticket. Orchestrator: paste both parts with the replacements above and include `relics` in the guard's `_COMPONENT` alternatives (`tests/test_signature_fx_guard.py:18`), or the three relics cannot match even with rows. No rules or guard edits here.
 - `frontend/test-results/T-0148/index.html`: 29 unique linked stills across both parts, no leftover frames or helpers. Preview left running: `/dev/fx` and `/dev/scene-fx` on `127.0.0.1:5290`, backend `127.0.0.1:8120` (all returned 200). No commit or push.
+
+### Attempt 2 — functional review
+
+`KeyMoments/{signatureFx.ts,KeyMomentStage.tsx}`: all eight card recipes use `afterBattle`, including the detail-specific return. The stage consults the detail before parking and keys consecutive cards by player as well as entry and mark. No change to stacking or art. Coverage of the two windows:
+
+| Mark | Can resolve with a window open? |
+|---|---|
+| `returnFrame` | Yes, space or ground loss/removal (`naaz.py:726–735`). The separate repair stays in battle (`:713`). |
+| `shard` | Yes, invasion control can transfer it (`invasion.py:844`, `relics_passive.py:114`); a first Fracture control can also draw it (`control.py:132`). |
+| `obsidian` | Yes, the same Fracture draw can give the relic during invasion. Loss can also require a discard (`relics_passive.py:301`). |
+| `alliance` | Yes indirectly: the same draw can give Quantumcore, which grants the breakthrough (`relics_passive.py:470`, `yin.py:1626`). Scoring a public objective is the other trigger. |
+| `darkPact` | Possible in either: commodity handover on the active turn (`empyrean.py:525–538`); the combat exclusion in `transaction.py:331` is for planets, not commodities. |
+| `bloodPact` | No normal overlap: agenda votes (`empyrean.py:556`). |
+| `telepathic` | No normal overlap: end of strategy (`naalu.py:143`). |
+| `silver` | No normal overlap: a separate ACTION (`relics_actions.py:547`). The same parking rule protects against delayed feed delivery for all three. |
+
+`map/components/layers/{MahactFxMarks,HeroBoardFxLayer,HeroFxMarks}.tsx`: local gradient IDs, prison and seal even without ships, no guessed Starlancer token. `battle/{BattleSignatureFx.tsx,useBattleFx.ts}`: remount the animated children per run and resolve the weapon once per roll. Tests: `KeyMomentStage.weld`, `MahactFxMarks`, `signatureMarks`, `BattleSignatureFx`. Memoria's direction was already correct; the real layer now verifies both ends from the `jumped` note. Shard and official Obsidian fixtures use `activity.py:1167,1512–1550,2283` and the nested hook order, without a fabricated victim.
+
+**Engine follow-up:** the official automatic Obsidian draw gets its note from `triggers.py:424,340`. The PAX gain hook lacks `covers` (`relics_passive.py:239–252`); a manually answered give-back also bypasses `_run_visible` (`triggers.py:1242`). Neither path explicitly notes the draw. To guarantee a signature there, emit the draw note in the shared successful draw path; do not infer it from a gain alone. No engine edits.
+
+**QA:** app `tsc` and ESLint on all 11 changed TS/TSX files passed. Vitest on KeyMoments, SignatureMarks, map layers and battle passed 1,170/1,170 (100 files; jsdom canvas and Router warnings). `git diff --check` clean. No build, pages suites, Playwright, stills, server runs or commits.
+
+**Guard resolved:** the orchestrator added `relics` to the guard and reported 3 passed.
+
+**Follow-up:** `KeyMomentStage.tsx:861` removes only the parked prefix just queued. A card received in the same render that closes combat now follows the older card exactly once, verified under StrictMode in `KeyMomentStage.weld.test.tsx:285`. App TypeScript and two-file ESLint passed; KeyMoments Vitest passed 395/395 in 25 files.
+
+### Anti-vacuity
+
+Temporary production mutations, all restored before the green scoped run:
+
+- Swap `MemoriaJump` endpoints → `Memoria flies from the reported source to the gain, not in area order` failed on `data-origin`.
+- Drop detail in `playsAfterBattle` → `Maximum repairs in battle while the card return waits for combat to close` saw an early return. Parking the repair instead failed the same test on the missing battle glyph.
+- Remove Shard/Obsidian parking → `Shard gain`, `Shard transfer` and `Obsidian draw` `waits out an invasion and plays once` all saw an early status. Remove the other card flags → the corresponding `announces the public outcome once, even across a feed refresh` cases failed before combat closed.
+- Omit player from the key → `restarts the same card mark for a second player in one entry` reused the first node. Remove the battle anchor key → `restarts the glyph on consecutive repairs without an intervening render` reused the first glyph.
+- Restore the ships gate → `binds the combat system and moves only the surviving stacks of the displaced player` lost the prison. Constant gradient prefix → `Benediction uses its own gradients when another copy is mounted` found duplicate IDs.
+- Restore the owner fallback → `Starlancer shows only the named activator's token` counted one image instead of zero.
+- Follow-up: revert to `setParked([])` → `plays the parked card then the card arriving with battle closure exactly once` failed at the second status (Shard missing after Maximum returned). Restored the functional prefix removal.

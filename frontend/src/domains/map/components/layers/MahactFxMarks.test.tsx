@@ -3,6 +3,24 @@ import { expect, it } from "vitest";
 import type { Tile } from "@/entities/game/types";
 import { BenedictionMark } from "./MahactFxMarks";
 
+it("Benediction uses its own gradients when another copy is mounted", () => {
+  const from = { position: "102", systemId: "47", properties: { x: 0, y: 0 } } as Tile;
+  const to = { ...from, position: "103" };
+  const { container } = render(<svg>
+    <BenedictionMark from={from} to={to} />
+    <BenedictionMark from={from} to={to} />
+  </svg>);
+  const ids = new Set<string>();
+  for (const mark of container.querySelectorAll("[data-mark='benediction']")) {
+    for (const gradient of mark.querySelectorAll("defs [id]")) {
+      expect(ids.has(gradient.id)).toBe(false);
+      ids.add(gradient.id);
+      expect(mark.querySelector(`[fill="url(#${gradient.id})"]`)).toBeInTheDocument();
+    }
+  }
+  expect(ids.size).toBe(4);
+});
+
 it("binds the combat system and moves only the surviving stacks of the displaced player", () => {
   const from = { position: "102", systemId: "47", properties: { x: 0, y: 0 } } as Tile;
   const to = { ...from, position: "103", unitsByFaction: {
@@ -13,6 +31,11 @@ it("binds the combat system and moves only the surviving stacks of the displaced
   expect(container.querySelector("[data-origin='102'] [data-unit='cv']")).not.toBeNull();
   expect(container.querySelector("[data-target='103']")?.textContent).toBe("NO RETREAT");
   expect(container.querySelector("[data-unit='dn']")).toBeNull();
-  rerender(<svg><BenedictionMark from={from} to={to} /></svg>);
-  expect(container.querySelector("[data-unit]")).toBeNull();
+  for (const moved of [undefined, { faction: "yin", color: "black" }]) {
+    rerender(<svg><BenedictionMark from={from} to={to} moved={moved} /></svg>);
+    expect(container.querySelector("[data-unit]")).toBeNull();
+    const target = container.querySelector("[data-target='103']");
+    expect(target?.querySelector("[data-prison] path")).toBeInTheDocument();
+    expect(target).toHaveTextContent("NO RETREAT");
+  }
 });

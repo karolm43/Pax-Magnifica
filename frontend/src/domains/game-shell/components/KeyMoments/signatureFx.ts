@@ -48,8 +48,8 @@ export type SignatureFx = {
    */
   battle?: BattleFxRecipe;
   /**
-   * A map signature that fires while the battle window covers the map (a hit assigned in a space
-   * combat): the stage keeps it aside and plays it once the window has closed, so it is seen.
+   * Battle and invasion windows cover the map and card stage. Keep these signatures
+   * aside until both windows close, without holding up effects inside the battle.
    */
   afterBattle?: boolean;
 };
@@ -87,17 +87,17 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
     recipe: { target: "token", area: { self: true, kinds: ["gain"] }, mark: "memoriaII", tone: "255 117 206", ms: 3600, dim: .48 },
   },
   // cardLore.ts: the silent Empyrean handoff and the four votes rising in unison.
-  "promissory_notes:dark_pact": { tier: "B", recipe: { card: true, mark: "darkPact", ms: 1200 } },
-  "promissory_notes:blood_pact": { tier: "B", recipe: { card: true, mark: "bloodPact", ms: 1200 } },
+  "promissory_notes:dark_pact": { tier: "B", afterBattle: true, recipe: { card: true, mark: "darkPact", ms: 1200 } },
+  "promissory_notes:blood_pact": { tier: "B", afterBattle: true, recipe: { card: true, mark: "bloodPact", ms: 1200 } },
   // telepathic / naalu0: a thought becomes the initiative seal on the strategy card.
-  "abilities:telepathic": { tier: "B", recipe: { card: true, mark: "telepathic", ms: 1200 } },
+  "abilities:telepathic": { tier: "B", afterBattle: true, recipe: { card: true, mark: "telepathic", ms: 1200 } },
   // yinbt: the brother inherits the other commander's ability, not their colour.
-  "breakthroughs:yinbt": { tier: "A", recipe: { card: true, mark: "alliance", ms: 3300 } },
+  "breakthroughs:yinbt": { tier: "A", afterBattle: true, recipe: { card: true, mark: "alliance", ms: 3300 } },
   // pok.json: the broken throne changes hands; the black blade takes a secret.
-  "relics:shard": { tier: "A", recipe: { card: true, mark: "shard", ms: 2900 } },
-  "relics:obsidian": { tier: "B", recipe: { card: true, mark: "obsidian", ms: 1200 } },
+  "relics:shard": { tier: "A", afterBattle: true, recipe: { card: true, mark: "shard", ms: 2900 } },
+  "relics:obsidian": { tier: "B", afterBattle: true, recipe: { card: true, mark: "obsidian", ms: 1200 } },
   // Shen're Ix Ianovar (cardLore.ts). The losing home hex is no longer on the map.
-  "relics:thesilverflame": { tier: "A", recipe: { card: true, mark: "silver", ms: 3400 } },
+  "relics:thesilverflame": { tier: "A", afterBattle: true, recipe: { card: true, mark: "silver", ms: 3400 } },
   // cardLore.ts keleresbt: a ring of sensor spires rises over Imperial Intelligence.
   "breakthroughs:keleresbt": {
     tier: "A",
@@ -723,12 +723,12 @@ export const FACT_SIGNATURE_FX: Record<string, SignatureFx> = {
   },
 };
 
-/** The recipe for a component id, or `undefined` when that component has no animation. */
-export const MAXIMUM_RETURN: SignatureFx = { tier: "B", recipe: { card: true, mark: "returnFrame", ms: 1200 } };
+export const MAXIMUM_RETURN: SignatureFx = { tier: "B", afterBattle: true, recipe: { card: true, mark: "returnFrame", ms: 1200 } };
 export const MAXIMUM_REPAIR: SignatureFx = {
   tier: "B", recipe: { battle: { anchor: "self" }, mark: "refit", tone: "117 255 185", ms: 1200 },
 };
 
+/** The recipe for a component id, or `undefined` when that component has no animation. */
 export function signatureRecipe(component: string, detail?: string | null): SignatureFx | undefined {
   if (component === "breakthroughs:naazbt" && detail === "Eidolon Maximum repaired") return MAXIMUM_REPAIR;
   if (component === "breakthroughs:naazbt" && detail?.startsWith("Eidolon Maximum gone")) return MAXIMUM_RETURN;

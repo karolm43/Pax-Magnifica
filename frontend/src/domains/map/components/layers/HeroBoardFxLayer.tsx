@@ -23,7 +23,7 @@ import { CreussFxDefs, SingularityRiftMark, WormholePortalMark } from "./CreussF
 import { EmpyreanFxDefs, VoidWingMark, VoidTetherMark } from "./EmpyreanFxMarks";
 import { MemoriaJump, NomadFxDefs, TimeWarpMark } from "./NomadFxMarks";
 import { KeyholeMark, YssarilFxDefs } from "./YssarilFxMarks";
-import { BenedictionMark, MahactFxDefs } from "./MahactFxMarks";
+import { BenedictionMark } from "./MahactFxMarks";
 import { DevourMark, NekroFxDefs } from "./NekroFxMarks";
 import { ArchonMark, CovenantMark, KeleresFxDefs, OverwingMark } from "./KeleresFxMarks";
 import { DeepwroughtFxDefs, DiveMark, TideMark, WaveCollapseMark } from "./DeepwroughtFxMarks";
@@ -418,8 +418,6 @@ export function HeroBoardFxLayer({
           <NomadFxDefs />
         ) : recipe.mark === "keyhole" ? (
           <YssarilFxDefs />
-        ) : recipe.mark === "benediction" ? (
-          <MahactFxDefs />
         ) : recipe.mark === "devour" ? (
           <NekroFxDefs />
         ) : recipe.mark === "overwing" || recipe.mark === "covenant" || recipe.mark === "archon" ? (
@@ -439,7 +437,7 @@ export function HeroBoardFxLayer({
           recipe.mark === "eternity" ? (
           <FirmamentFxDefs />
         ) : (
-          <MarkDefs />
+          recipe.mark !== "benediction" && <MarkDefs />
         )}
         {recipe.mark === "benediction" && benediction && (
           <BenedictionMark {...benediction} moved={run.victim} />

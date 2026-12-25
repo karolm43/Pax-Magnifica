@@ -158,7 +158,7 @@ const isHero = (id: string) => getLeaderById(id)?.type === "hero";
 
 /** A signature whose recipe waits for the battle window to close (`SignatureFx.afterBattle`). */
 const playsAfterBattle = (m: KeyMoment) =>
-  m.kind === "signature" && signatureRecipe(m.ability)?.afterBattle === true;
+  m.kind === "signature" && signatureRecipe(m.ability, m.detail)?.afterBattle === true;
 
 /** Everything every note of one signature says was placed, summed by base type (a battle mark
  *  shows one unit; Indoctrination's note carries one). */
@@ -734,7 +734,7 @@ export function KeyMomentStage() {
   const { reduced, fast: adminFastMode, factionFx } = useMotionPolicy();
   const seen = useRef<number | null>(null);
   const [queue, setQueue] = useState<KeyMoment[]>([]);
-  /** Map signatures kept until the battle window closes (`SignatureFx.afterBattle`). */
+  /** Map and card signatures kept until the battle window closes (`SignatureFx.afterBattle`). */
   const [parked, setParked] = useState<KeyMoment[]>([]);
   // wait -> on (scena) -> leaving (wygaszanie) -> [board: efekt bohatera na mapie] -> następny.
   const [shown, setShown] = useState<"wait" | "on" | "leaving" | "board">("wait");
@@ -766,8 +766,7 @@ export function KeyMomentStage() {
       .filter((e) => e.seq > since && (feed.current_seq === null || e.seq <= feed.current_seq))
       .flatMap((e) => momentsForEntry(e, isHero))
       .filter((m) => m.kind !== "signature" || factionFx !== "off");
-    // A map signature that waits for the battle window (`afterBattle`) goes aside first; the
-    // effect below hands it to the queue as soon as the map is visible.
+    // Keep covered signatures out of the way of in-battle effects.
     const later = fresh.filter(playsAfterBattle);
     const now = fresh.filter((m) => !playsAfterBattle(m));
     if (later.length > 0) setParked((cur) => [...cur, ...later]);
@@ -854,11 +853,12 @@ export function KeyMomentStage() {
   // A signature that can also resolve in a battle (T-0064, Watcher) draws inside the battle
   // window while it is open and on the map otherwise.
   const battleOpen = gameState?.activeCombat != null || gameState?.activeInvasion != null;
-  // The battle window has closed (or was never open): the parked map signatures join the queue.
+  // The battle window has closed (or was never open): the parked signatures join the queue.
   useEffect(() => {
     if (battleOpen || parked.length === 0) return;
     setQueue((cur) => [...cur, ...parked]);
-    setParked([]);
+    // Intake may have appended more moments in this same commit. Release only this render's prefix.
+    setParked((cur) => cur.slice(parked.length));
   }, [battleOpen, parked]);
   // A Prototype War Sun II supernova keeps its lasting map look back until its signature plays.
   const setHeldSupernovas = useHeroFx((s) => s.setHeldSupernovas);
@@ -1123,7 +1123,7 @@ export function KeyMomentStage() {
       <>
         {blockingMarker}
         {current.kind === "signature" && recipe && "card" in recipe && (
-          <CardSignature key={`${current.seq}-${recipe.mark}`} recipe={recipe} detail={current.detail}
+          <CardSignature key={`${current.seq}-${recipe.mark}-${current.player}`} recipe={recipe} detail={current.detail}
             local={me?.player_id === current.player} player={nameOf(player, current.player)}
             other={nameOf(current.victim ? feed?.players[current.victim] : undefined, current.victim)} />
         )}

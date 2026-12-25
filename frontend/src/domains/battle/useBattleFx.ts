@@ -257,14 +257,15 @@ function boltsFor(
 ): Bolt[] {
   const dice = rollsOf
     .filter((roll) => !unitTypes || unitTypes.has(roll.baseType))
-    .flatMap((roll) =>
-      roll.dice.map((value, shot) => ({
+    .flatMap((roll) => {
+      const weapon = weaponOf(roll);
+      return roll.dice.map((value, shot) => ({
         baseType: roll.baseType,
-        weapon: weaponOf(roll),
+        weapon,
         shot,
         hit: value + roll.modifier >= roll.hitsOn,
-      })),
-    );
+      }));
+    });
   // Trafienia najpierw, żeby przy limicie pocisków zawsze były widoczne.
   const ordered = [
     ...dice.filter((d) => d.hit),

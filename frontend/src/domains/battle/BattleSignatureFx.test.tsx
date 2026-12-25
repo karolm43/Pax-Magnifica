@@ -1,5 +1,5 @@
 import { act, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BattleSignatureFx, BATTLE_MARKS } from "./BattleSignatureFx";
 import { useBattleSignatureFx } from "./battleSignatureStore";
@@ -34,6 +34,23 @@ function play(
 afterEach(() => act(() => useBattleSignatureFx.getState().stop()));
 
 describe("BattleSignatureFx", () => {
+  it("restarts the glyph on consecutive repairs without an intervening render", () => {
+    vi.useFakeTimers();
+    try {
+      play("refit", "naaz", "self");
+      const { container } = render(<BattleSignatureFx attackerFaction="naaz" defenderFaction="sol" />);
+      const glyph = () => container.querySelector('[data-sig="refit"]');
+      const first = glyph();
+      expect(first).toBeInTheDocument();
+      vi.advanceTimersByTime(1200);
+      play("refit", "naaz", "self");
+      expect(glyph()).toBeInTheDocument();
+      expect(glyph()).not.toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("Edict takes the defeated player's token, not Mahact's", () => {
     play("edict", "mahact", "foe", { victim: { faction: "sol", color: "blue" } });
     const { container } = render(<BattleSignatureFx attackerFaction="mahact" defenderFaction="sol" />);
