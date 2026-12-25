@@ -40,7 +40,7 @@ import { useHeroFx } from "@/domains/game-shell/components/KeyMoments/heroBoardF
 import { isMobileDevice } from "@/utils/isTouchDevice";
 import { clientPointToLayoutPoint } from "@/utils/layoutViewport";
 import { searchKey, searchTarget } from "@/domains/search/searchKeys";
-import { IconInfoCircle, IconTarget } from "@tabler/icons-react";
+import { IconInfoCircle } from "@tabler/icons-react";
 import {
   ContextMenu,
   useContextMenu,
@@ -174,9 +174,10 @@ export const MapTile = React.memo<Props>(
     // Nadruk wormhole/egress: najechanie pokazuje, dokąd prowadzi (WormholeLinkLayer).
     const hasPrintedLink = !!tileData?.wormholes?.some(Boolean) || !!tileData?.hasEgress;
     const dossierEligible = !embedded && !isHyperlane;
-    /* LEWY klik zależy od trybu: wybór celu/trasy, przenoszenie, aktywacja; inaczej menu
-       „Activate system" pod kursorem. PRAWY klik otwiera okno systemu (dossier).
-       Telefon (brak prawego klawisza): tap otwiera dossier. */
+    /* Left click depends on the mode: target/route pick, move, activation. A click on a legal
+       system asks through the activation menu (T-0927); where it cannot be activated it opens
+       the menu with System details. Right click opens the dossier. Phone (no right button):
+       tap opens the dossier. */
     const canActivateTileNow =
       !embedded && canActivate && isLegalSystem(mapTile.position);
     const handleDossierOpen = (event: React.MouseEvent) => {
@@ -186,7 +187,7 @@ export const MapTile = React.memo<Props>(
       if (isRoutePickTarget && routePick) return routePick.onPick(mapTile.position);
       if (mapPick) return; // tryb wyboru: klik obok celu nic nie robi
       if (moveMode) return pickMoveTile(mapTile.position);
-      // Layout px (T-0703): the activation bubble/menu consumers position in layout space.
+      // Layout px (T-0703): the activation menu consumers position in layout space.
       const point = clientPointToLayoutPoint({ x: event.clientX, y: event.clientY });
       if (activateMode) {
         if (!canActivateTileNow) {
@@ -203,7 +204,10 @@ export const MapTile = React.memo<Props>(
         return pickActivateTile(mapTile.position, point);
       }
       if (isMobileDevice()) return openSystemDossier(mapTile.position, mapTile.systemId);
-      // T-0579: a legal activation target asks first, straight from the hex (no menu).
+      // The second click of a double click can land on the hex after the menu closed;
+      // only the activation question and the tile menu must ignore it (T-0927).
+      if (event.detail > 1) return;
+      // T-0579: a legal activation target asks first through the activation menu, straight from the hex.
       if (canActivateTileNow) return void confirmAndActivate(mapTile.position, point);
       return tileMenu.onContextMenu(event);
     };
@@ -212,30 +216,14 @@ export const MapTile = React.memo<Props>(
       openSystemDossier(mapTile.position, mapTile.systemId);
     };
 
-    // Czy jest aktywny gracz — aktywacja kładzie jego żeton dowodzenia. Bez
-    // aktywnego gracza backend zwróciłby 422, więc pozycję wtedy blokujemy.
-    const activePlayer = gameData?.playerData?.find((p) => p.active);
-    // Il Na Viroset (RULES.md 62.23): activating a system with your own token returns both
-    // tokens and ends your turn - the menu says so before the click.
-    const ownTokenActivation =
-      !!activePlayer?.canActivateOwnTokens && hasOwnToken(mapTile, activePlayer);
-    // Menu lewego kliku: aktywacja systemu + okno systemu (to samo, co prawy klik).
+    // Menu of a left click where the system cannot be activated by the viewer now:
+    // only the system dossier (T-0927). Where it can be activated the click asks through
+    // ``confirmAndActivate`` and ActivationConfirm draws the same menu with both rows.
     const tileMenuItems =
-      dossierEligible && !isHyperlane
+      dossierEligible
         ? [
             {
-              label: !activePlayer
-                ? "Activate system (no active player)"
-                : ownTokenActivation
-                  ? "Activate again (Il Na Viroset: both tokens return, your turn ends)"
-                  : "Activate system",
-              icon: <IconTarget size={14} />,
-              disabled: !activePlayer,
-              onSelect: () =>
-                void confirmAndActivate(mapTile.position, tileMenu.position ?? undefined),
-            },
-            {
-              label: "System details (right-click)",
+              label: "System details",
               icon: <IconInfoCircle size={14} />,
               onSelect: () => openSystemDossier(mapTile.position, mapTile.systemId),
             },

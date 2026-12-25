@@ -96,9 +96,9 @@ test("help popovers sit next to their button at UI scales 0.85 / 1 / 1.25", asyn
 
   const panel = page.getByRole("region", { name: "Tactical action" });
   await clickTileAt(page, "101");
-  const confirm = page.getByRole("dialog", { name: "Activate system" });
+  const confirm = page.getByRole("menu", { name: "Activate system" });
   await expect(confirm).toBeVisible();
-  await confirm.getByRole("button", { name: "Activate", exact: true }).click();
+  await confirm.getByRole("menuitem", { name: "Activate system", exact: true }).click();
   await expect(confirm).toBeHidden();
   await expect(panel).toBeVisible({ timeout: 15_000 });
 

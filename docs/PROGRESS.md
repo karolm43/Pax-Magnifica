@@ -258,3 +258,10 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Files: `frontend/src/domains/game-shell/components/KeyMoments/**`, `frontend/src/domains/map/components/layers/**`, `frontend/src/shared/ui/SignatureMarks/**`, `frontend/src/domains/battle/**`, `frontend/src/pages/DevFxPage*`; ticket `docs/tickets/T-0148-anim-pacts-keleres-letnev.md`.
 - QA: tsc, eslint, whole vitest (two guards red at first, fixed; `src/pages/fx*Views` load only in main), signature guard; full pytest not run, no change in src/.
 - Left open: PAX The Obsidian and PAX Lazax Gate Folding write no note (backlog).
+
+## 2026-12-25 - T-0927 the small menu on a system again
+
+- Result: the user asked for the old small menu back (2026-12-25) and accepted it in the running game. A click on a system on your own turn highlights it and opens "Activate system / System details"; one click on "Activate system" activates it. Outside your turn, and wherever the system cannot be activated (own token there, action used, a window open), the menu holds only "System details". The bubble with the token cost is gone. Token drag, the button "Activate system", Warfare and Il Na Viroset ask through the same menu, and Escape or a press outside sends nothing and drops the highlight.
+- From the reviews: one clamp for both menus (`clampMenuStyle` in `ContextMenu.tsx`), a double click activates once, and a quick second click still reaches map picks, route picks, move picking and activate mode. `docs/UI_DECISIONS.md` (b).
+- Files: `frontend/src/shared/ui/ContextMenu/ContextMenu.tsx`, `frontend/src/domains/map/components/{ActivationConfirm,MapTile}.tsx`, texts in `frontend/src/domains/tutorial/**`, `frontend/e2e/{tactical-flow,move-ships,popover-scale}.e2e.ts`.
+- QA: tsc, eslint, whole vitest (5063; `src/pages/fx*Views` load only in main), build, Playwright `tactical-flow`, `move-ships`, `popover-scale` (9). Full pytest not run, no change in `src/`. No restart needed.

@@ -32,10 +32,14 @@ action panel hosts the invasion" for the invasion only).
 
 ## (b) Activating a system asks for confirmation
 
-Activating a system always asks for confirmation on every path — map click, command-token drag, tile menu —
-with a bubble at the hex: what it costs, **Activate** and **More info**; a click outside or Escape cancels. It changes nothing
-in the right column (user decision 53, `docs/plans/ui-refactor.md`).
-Code: `map/components/ActivationConfirm.tsx`, `map/useConfirmAndActivate.ts`, T-0579 (user decision 2026-12-14).
+Activating a system always asks for confirmation on every path — map click, command-token drag, the
+**Activate system** button and Warfare — with a small menu at the system in the look of the context menu: **Activate system** and **System details**;
+a click on **Activate system** activates at once, and a click outside or Escape cancels. The system stays
+highlighted while the question is open. Where the system cannot be activated now (another player's turn, the
+action is used, your own token is there, a window is open), the menu holds only **System details**. It changes
+nothing in the right column (user decision 53, `docs/plans/ui-refactor.md`).
+Code: `map/components/ActivationConfirm.tsx`, `map/useConfirmAndActivate.ts`, T-0579 (user decision 2026-12-14);
+T-0927 (user decision 2026-12-25).
 
 ## (c) Activity feed as the turn log
 
