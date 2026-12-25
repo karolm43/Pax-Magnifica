@@ -305,6 +305,38 @@ describe("GameSetupOverlay", () => {
     expect(screen.queryByRole("button", { name: "Ready" })).toBeNull();
   });
 
+  it("shows one person against bots their own setup at once, without the pass-screen gate (T-0932)", () => {
+    const [alice, bob] = setupState().players;
+    state.setup = setupState({
+      players: [alice, { ...bob, isBot: true, chosen: true }],
+      ready: ["p2"],
+    });
+    renderOverlay();
+
+    expect(screen.queryByRole("button", { name: /show my setup/ })).toBeNull();
+    expect(screen.getByRole("region", { name: "Your home" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Secret objective" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Ready" })).toBeDisabled();
+  });
+
+  it.each([
+    ["a guest", false],
+    ["a guest whose seat a bot covers", true],
+  ])("keeps the gate for a network host without a seat before the setup of %s (T-0932)", (_who, covered) => {
+    const [alice, bob] = setupState().players;
+    state.network = true;
+    state.host = true;
+    state.setup = setupState({
+      players: [{ ...alice, isBot: covered }, { ...bob, isBot: true, chosen: true }],
+      ready: ["p2"],
+    });
+    renderOverlay();
+
+    expect(screen.getByRole("button", { name: "I'm Alice — show my setup" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Your home" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Secret objective: / })).toBeNull();
+  });
+
   it("hands the single screen to the next player behind the pass-screen gate", () => {
     const view = renderOverlay();
 

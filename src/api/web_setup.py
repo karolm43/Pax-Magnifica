@@ -183,7 +183,8 @@ def build_setup_payload(
       are still choosing; everyone chooses simultaneously;
     * otherwise (single screen / host-operator) - the player whose turn it is
       (``chooserId`` / active player), behind the "pass the screen" gate on the
-      frontend. An explicit ``viewer`` takes precedence.
+      frontend (no gate for one person against bots in local mode, RULES.md 45.3).
+      An explicit ``viewer`` takes precedence.
     """
     setup = state.setup
     if setup is None:

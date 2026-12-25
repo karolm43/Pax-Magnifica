@@ -4,7 +4,8 @@
 //     the home planets as planet cards with infantry / mech / PDS / space dock steppers;
 //     right: the player's two secret objective candidates (keep one). The player clicks
 //     Ready, which sends `/setup/home` then `/setup/secret`. In a single-screen game the
-//     screen is passed from player to player behind a gate; in a network game everyone
+//     screen is passed from player to player behind a gate, also for a network host without
+//     a seat; one person against bots in local mode gets no gate. In a network game everyone
 //     sees only their own block and the owner's Ready is simultaneous.
 //  2. Waiting — after Ready the window shows the player chips of everyone not yet ready.
 //  3. Reveal — when the last player is ready the engine has already placed the Custodians
@@ -311,8 +312,12 @@ export function GameSetupOverlay() {
     );
   }
 
+  // One person against bots on their own computer (a server with `--no-bots`, T-0932) has nobody
+  // to pass the screen to. A network host without a seat looks at somebody else's setup.
+  const people = players.filter((p) => !p.isBot);
+  const alone = me?.network === false && people.length === 1 && people[0].id === subjectId;
   const showGate =
-    !isNetwork && subjectId !== null && gatedFor !== subjectId;
+    !isNetwork && !alone && subjectId !== null && gatedFor !== subjectId;
   const figureFaction = showGate ? null : subject?.faction;
 
   return (

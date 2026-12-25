@@ -11,7 +11,7 @@
 import { tableDestination, useCurrentTableId } from "@/api/actorIdentity";
 import { useLobbyRole, useSetupSync } from "@/domains/network/setupSync";
 import { useLobby } from "@/domains/network/useLobby";
-import { useNetworkMe } from "@/domains/network/useNetworkMe";
+import { NETWORK_ME_KEY, useNetworkMe } from "@/domains/network/useNetworkMe";
 import { useEffect, useMemo, useState } from "react";
 import { stopMenuTheme } from "@/shared/audio/music";
 import { useNavigate } from "react-router-dom";
@@ -114,6 +114,9 @@ export default function SetupWizard({
   const handleStarted = async () => {
     queryClient.removeQueries({ queryKey: ["playerData"] });
     void prefetchGameDocument(queryClient, DEFAULT_GAME_ID);
+    // The start gave the host a seat, or closed the lobby of a solo game without bots (T-0932):
+    // the board must not open with the lobby's answer, which is kept for a minute.
+    await queryClient.invalidateQueries({ queryKey: NETWORK_ME_KEY });
     if (!adminFastMode) {
       try {
         const players = await loadIntroPlayers(factionById);

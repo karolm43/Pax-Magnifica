@@ -201,6 +201,22 @@ case "objective.reveal":
 - Anti-vacuity: without the case "the speaker's reveal names the objective once, after the card has turned on this screen"
   fails (`Cannot read properties of undefined (reading 'parts')`, no notice); restored, green.
 
+### After the shared run
+
+`tests/engine/test_fuzz_seats.py::test_without_seats_keeps_todays_moves` pinned 101 steps and got 102. Cause: the reveal of
+the speaker is a move of its own. Proof from the step logs of `main` and of this branch:
+
+- Moves 0-97 are identical. Move 98 is the one added move, `{"kind": "status_reveal", "player_id": "p3"}`, right after the
+  last `status_finish_scoring`.
+- The three `status_redistribute` after it are there in both logs, with other numbers and in another order: the added move also
+  draws from the random generators of the fuzzer. With these put back after the reveal, the log without move 98 is
+  exactly the old one (same 101 lines).
+
+The pin is moved to 102 steps and the new hash, with a comment. Only the test changed.
+
+Anti-vacuity: the code of `main`, without the reveal, gives 101 steps and the old hash `11b3a7a3...`; this branch gives 102 and
+`f20eefeb...`. The old pin fails on this branch (`assert 102 == 101`), the new one is green.
+
 ### Open for the orchestrator
 
 1. Backlog (older than this ticket): while PAX Minister of Policy deals the action cards, no deck has changed yet, so the

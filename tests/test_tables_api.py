@@ -190,8 +190,10 @@ def test_only_creator_before_start_or_admin_may_delete(tmp_path: Path) -> None:
     assert _join(bob, first["table_id"]).status_code == 200
     assert bob.delete(f"/tables/{first['table_id']}").status_code == 403
     assert alice.delete(f"/tables/{first['table_id']}").status_code == 200
-    assert first["table_id"] not in [t["table_id"] for t in _listed(alice)]
     assert _join(alice, first["table_id"]).status_code == 404
+    # Its creator sees it as closing until the close behind the answer has ended.
+    assert all(t["closing"] for t in _listed(alice) if t["table_id"] == first["table_id"])
+    _poll_until(lambda: first["table_id"] not in [t["table_id"] for t in _listed(alice)], alice)
 
     # Once the game started, even the creator may not delete; the admin may.
     second = _create(alice, "Second")
@@ -332,9 +334,10 @@ def test_creator_leaving_before_start_hands_over_then_empty_table_closes(
     assert bob.post(f"/tables/{table_id}/leave", json={}).json()["host_account_id"] == carol_id
     # Nobody left: the waiting table closes and disappears from every list.
     assert carol.post(f"/tables/{table_id}/leave", json={}).status_code == 200
-    assert table_id not in [t["table_id"] for t in _listed(alice)]
     assert _join(alice, table_id).status_code == 404
     assert app.state.tables.entry(table_id) is None
+    assert all(t["closing"] for t in _listed(alice) if t["table_id"] == table_id)
+    _poll_until(lambda: table_id not in [t["table_id"] for t in _listed(alice)], alice)
 
 
 def test_rejoin_returns_same_seat_and_token_from_second_browser_and_double_click(
@@ -1078,26 +1081,46 @@ def test_host_handover_when_creator_never_seated_and_when_host_blocked_or_delete
 
 
 def test_sole_member_blocked_or_deleted_closes_the_empty_waiting_table(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The close runs behind the answer; it is held here, so both sides of it are looked at."""
     app = _app(tmp_path)
     admin = _admin(app)
     alice, _alice_id = _account(app, admin, "Alice")
     bob, bob_id = _account(app, admin, "Bob")
+    carol, _carol_id = _account(app, admin, "Carol")
+    close = TableRegistry._run_close_soon  # noqa: SLF001
+    go_on = threading.Event()
+
+    async def held(self: TableRegistry, table: Any) -> None:
+        await asyncio.to_thread(go_on.wait, 10)
+        await close(self, table)
+
+    monkeypatch.setattr(TableRegistry, "_run_close_soon", held)
+
+    def closes(table_id: str) -> None:
+        def rows(client: TestClient) -> list[bool]:
+            return [t["closing"] for t in _listed(client) if t["table_id"] == table_id]
+
+        assert app.state.tables.entry(table_id) is None
+        # Until it is really closed its creator, who may repeat the DELETE, sees it as closing.
+        assert (rows(alice), rows(carol)) == ([True], [])
+        assert [_join(c, table_id).status_code for c in (alice, carol)] == [404, 404]
+        go_on.set()
+        _poll_until(lambda: rows(alice) == [], alice)
+        go_on.clear()
 
     blocked = _create(alice, "Block sole")
     assert _join(bob, blocked["table_id"]).status_code == 200
     assert admin.post(f"/admin/accounts/{bob_id}/block", json={}).status_code == 200
-    assert app.state.tables.entry(blocked["table_id"]) is None
-    assert blocked["table_id"] not in [t["table_id"] for t in _listed(alice)]
+    closes(blocked["table_id"])
 
     third = _create(alice, "Delete sole")
     assert admin.post(f"/admin/accounts/{bob_id}/unblock", json={}).status_code == 200
     _login(app, bob, "Bob")
     assert _join(bob, third["table_id"]).status_code == 200
     assert admin.delete(f"/admin/accounts/{bob_id}").status_code == 200
-    assert app.state.tables.entry(third["table_id"]) is None
-    assert third["table_id"] not in [t["table_id"] for t in _listed(alice)]
+    closes(third["table_id"])
     assert app.state.tables.table_host(third["table_id"]) is None
 
 
@@ -3364,7 +3387,10 @@ def test_a_waiting_link_without_its_login_gets_no_seat_at_the_start(tmp_path: Pa
     link = _join(carol, table_id).json()["token"]
     ctx = app.state.tables.get(table_id)
     url = f"/ws?table={table_id}&token={link}"
-    with enter_client(app).websocket_connect(url) as stranger, carol.websocket_connect(url):
+    visitor = enter_client(app)
+    # One event loop, as on the server: the locks of the app belong to one loop.
+    visitor.portal = carol.portal = bob.portal
+    with visitor.websocket_connect(url) as stranger, carol.websocket_connect(url):
         stranger.receive_json()
         assert bob.post("/game/new", json=NEW_GAME, headers=host).status_code == 200
         assert bob.post("/lobby/seat", headers=host).status_code == 200

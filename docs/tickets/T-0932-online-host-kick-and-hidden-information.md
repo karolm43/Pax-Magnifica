@@ -222,3 +222,72 @@ Each change was switched off in a throwaway copy of `src` and `tests`; the front
 - `vitest --maxWorkers=2` on the same folders and `domains/account`: 1277 tests passed; `fxGeometryViews.test.ts` and `fxSheetsViews.test.ts` do not
   load (`SyntaxError`), as in the first attempt.
 - Skipped, left to the orchestrator: Playwright, full suites.
+
+### After the shared run
+
+**1. `e2e/solo-game.e2e.ts`: a fault of the game, fixed.** The E2E server runs without bots, so a solo game now goes on in local mode.
+There `GameSetupOverlay` put its "pass the screen" gate in front of the setup ("Make sure only you can see the screen", "I'm Tester -
+show my setup"). Behind it everything worked, but one person against bots has nobody to pass the screen to. The gate is now
+left out for exactly this case: local mode, one person at the table, and it is their setup. The spec is unchanged. The bots'
+seats are ready from the start, as before.
+
+After the review:
+
+- The first version compared only the seats, so a network host without a seat saw the setup of a single guest without the gate
+  (also when a bot covered that seat). Such a host always gets the gate again, as R45 45.3 says.
+- The rule reads `/network/me`, which is kept for 60 s. The start from the lobby room did not ask for it again
+  (`SetupWizard.handleStarted`), so the board opened with the lobby's answer until the socket connected. It now asks before
+  the board opens. The training game reloads the page, and entering a running game from the menu already asked.
+- The solo exception is written in `GameSetupOverlay.tsx`, `web_setup.py` and `docs/rules/R45.md` (45.3).
+
+What the browser gets with `--no-bots`, measured with a card and a secret objective in a bot's hand:
+
+| | before this ticket (network mode) | now (local mode) |
+|---|---|---|
+| web-data, from which the screen is built | not there | not there |
+| `/state` and the first message of the socket | not there | **both there** |
+
+So the raw messages do carry the bots' cards, which they did not before; the screen does not show them. This is the exception written
+in R44 44.5b ("the person has to answer for the bot seats, which needs local mode"). It goes against the sentence of `## Done when`
+about the bots' cards, if that is meant for `--no-bots` too: open question below. With bots nothing changed.
+
+**2. `test_sole_member_blocked_or_deleted_closes_the_empty_waiting_table`: a fault of the test, older than this ticket** (test from
+T-0835; `get_tables` is the same on `main`). A table closes behind the answer. Until that ends, its creator sees it on purpose, marked
+`closing`, to be able to repeat the DELETE; the lobby shows "Closing" and blocks joining. Others do not see it, and joining is a 404.
+The test looked right after the answer and lost the race under load. It now holds the close and checks both sides: while closing
+(creator: `closing`, stranger: nothing, both: 404) and after it (gone). No change in `src/`.
+
+Found while repeating it under load, in the same file:
+
+- `test_only_creator_before_start_or_admin_may_delete` and `test_creator_leaving_before_start_hands_over_then_empty_table_closes`: the
+  same race (the first one failed once). They check "closing or gone", then wait until it is gone.
+- `test_a_waiting_link_without_its_login_gets_no_seat_at_the_start` (from Attempt 2) failed once with "Lock ... is bound to a different
+  event loop": each test client has its own loop, a server has one. The three clients of this test now share one.
+
+#### QA
+
+- The sole-member test: 20 of 20 alone and 20 of 20 under load. Then all four tests together: 20 of 20 under load; the load itself
+  (`test_tables_api.py`, `test_network_game.py`, `-n 12`) was green 4 times.
+- `pytest -n 8` on `test_tables_api`, `test_network_game`, `test_lobby_discovery` and the pin of T-0944: 256 passed.
+- `vitest --maxWorkers=2 src/domains/setup`: 356 passed. `npm run e2e -- solo-game.e2e.ts`: 4 passed, once before and once after
+  the review.
+- `ruff`, `mypy` on the two Python tests and `web_setup.py`, `tsc`, `eslint src/domains/setup`: clean. Skipped: full suites.
+
+#### Anti-vacuity
+
+| Switched off | Failing test and assertion |
+|---|---|
+| no gate for one person in local mode | "shows one person against bots their own setup at once...": expected the button "show my setup" to be null |
+| first version of the rule put back | "keeps the gate for a network host without a seat..." (guest, covered guest): no button "I'm Alice — show my setup" |
+| only the check of local mode | the same (guest) |
+| `/network/me` asked again at the start | `SetupWizard.test.tsx` (with and without the intro): no heading "Board, network: false" |
+| only the creator or host sees a closing table | sole-member test: `([True], [True]) == ([True], [])` |
+| marked as closing at the removal | the same: `([], []) == ([True], [])` |
+| row dropped after the close | the same: `condition not reached` |
+
+With the close and the takeover slowed down on purpose, the four old tests fail 4 of 4 and the new ones pass 4 of 4.
+
+#### Open question
+
+With `--no-bots`, may the raw messages (`/state`, socket) carry the bots' cards? If not, the game has to stay in network mode and the
+person needs a right to act for the bot seats there.
