@@ -333,3 +333,15 @@ a short section at the end. Older blocks: `archive/PROGRESS_ARCHIWUM.md` (grep o
 - Files: `src/core/{exploration,triggers,turn_flow,skip_flow}.py`, `src/core/hooks/{explores,agendas_pax_4}.py`; `frontend/src/domains/exploration/**`, `frontend/src/domains/invasion/InvasionPanelBody*`, `frontend/src/domains/tutorial/guides/useGuideWorld*`; `docs/rules/R46.md`, `docs/UI_DECISIONS.md`, `docs/plans/notices-and-decisions.md`.
 - QA: both reviews APPROVE; full pytest 13514 passed, 112 skipped; ruff, mypy, tsc clean; whole vitest 5162 passed; build; Playwright `tactical-flow` passed.
 - The backend needs a restart. Older faults next to it are in the backlog of `docs/tickets/QUEUE.md`.
+
+## 2026-12-25 - T-0926 Activity beside the map says what was found and which card was really used
+
+- Result: an exploration reads in the short Activity as one line for each explored planet: the planet, the card and what became of it; the notice at the top names every planet with its card. One list decides what beside the map tells and what stays in the full log (payments, tokens, exhausted cards, passes); a new kind of fact does not compile without a decision.
+- One entry for each real use of a card, with the name of the card really used, and never two when the card writes its own sentence. A card that waits for an answer (an opponent's choice, X-89, Scavenge, Fealty Uplink) is written when it is over.
+- What no longer appears as a use: "Do not use", a decision that lapsed, a deal that still waits in the queue. A declined decision that comes back in the same window is written once.
+- Wrong names and moments fixed: Crimson Legionnaire II was written as I, Fealty Uplink and Scavenge too early, some entries carried the sentence of a button instead of a card.
+- Select lists and popovers open in the right place at every UI scale (`overlays.tsx`, `forms.tsx`); the card of an Ingress token stays above it without flicker.
+- Known limits: a card's own note among more than 30 newer ones is not found again; two uses of one component that start at the same note count as one; the notice names a card once per entry, also when two planets drew the same card.
+- Files: `src/core/{activity,offers,cooperative,triggers,destruction}.py`, `src/core/hooks/factions/{bastion,l1z1x,mahact,mentak,saar}.py`; `frontend/src/domains/game-shell/components/{ActivityPanel,GameScreen,Notifications}/**`, `frontend/src/ds/{overlays,forms}.tsx`, `frontend/src/domains/map/components/Token.tsx`, `frontend/e2e/popover-scale.e2e.ts`.
+- QA: both reviews APPROVE; full pytest 13557 passed, 112 skipped; ruff, mypy, tsc clean; whole vitest 5221 passed; build; Playwright `popover-scale` 3 passed.
+- The backend needs a restart.
