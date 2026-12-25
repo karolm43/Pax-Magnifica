@@ -38,7 +38,8 @@ It builds the frontend if needed, checks that a request without a token is refus
 Log in at your `ts.net` address, create an invite link in the lobby's **Admin** section and send it to one friend. The
 friend opens it and picks a nick and a password.
 
-**Known limit:** at a public table the host currently holds two seats, so a real online game starts with one empty seat.
+**Login limit:** after 30 failed logins or registrations within 10 minutes, one internet address has to wait until those
+10 minutes are over.
 
 **Locked out?** Create another admin with a new nick, then reset the old password in the **Admin** section:
 `uv run python -m src.api.accounts create-admin <new nick>`

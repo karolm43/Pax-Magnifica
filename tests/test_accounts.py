@@ -6,6 +6,7 @@ the real ``saves/`` and never the wall clock.
 
 from __future__ import annotations
 
+import contextlib
 import secrets
 import sqlite3
 import threading
@@ -885,3 +886,43 @@ def test_create_admin_cli_password_mismatch(
     db = tmp_path / "accounts.sqlite"
     assert accounts_module.main(["--db", str(db), "create-admin", "Root"]) == 2
     assert AccountStore(db, now=Clock()).get_by_nick("Root") is None
+
+
+def test_source_limit_counts_parallel_attempts_and_gives_back_the_harmless_ones(
+    clock: Clock,
+) -> None:
+    """T-0884: the limit holds while the attempts still run; a success or a refusal by the
+    nick limit costs nothing, a failure stays counted until the window ends."""
+    sources = accounts_module.SourceThrottle(clock)
+    with contextlib.ExitStack() as running:
+        for _ in range(accounts_module.SOURCE_FAILURE_LIMIT):
+            running.enter_context(sources.attempt("a"))
+        with pytest.raises(ThrottledError), sources.attempt("a"):
+            raise AssertionError("must not get here")
+        with sources.attempt("b"):
+            pass
+    for refusal in (ThrottledError("nick"), RuntimeError("disk")):
+        with pytest.raises(type(refusal)), sources.attempt("a"):
+            raise refusal
+    for _ in range(accounts_module.SOURCE_FAILURE_LIMIT):
+        with pytest.raises(InvalidCredentialsError), sources.attempt("a"):
+            raise InvalidCredentialsError("wrong")
+    clock.advance(accounts_module.SOURCE_WINDOW_SECONDS - 1.0)
+    with pytest.raises(ThrottledError), sources.attempt("a"):
+        pass
+    clock.advance(1.0)
+    with sources.attempt("a"):
+        pass
+
+
+def test_source_limit_memory_is_bounded(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(accounts_module, "MAX_SOURCES", 50)
+    sources = accounts_module.SourceThrottle(clock)
+    for index in range(500):
+        with sources.attempt(f"10.0.{index}"):
+            pass
+    assert len(sources._windows) == 50  # noqa: SLF001
+    clock.advance(accounts_module.SOURCE_WINDOW_SECONDS)
+    with sources.attempt("later"):
+        pass
+    assert list(sources._windows) == ["later"]  # noqa: SLF001

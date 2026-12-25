@@ -18,9 +18,8 @@ nicks with an attempt in flight: at most two threads per nick are admitted (one
 running and at most one waiting, which waits up to
 ``THROTTLE_LOCK_WAIT_SECONDS`` and then gets 429; further arrivals get 429 at
 once), so a flood on one nick cannot pin the threadpool and a double-submitted
-login still completes within the wait. That bound is per nick only: many
-different nicks are left to per-source throttling, which the store cannot do
-(it sees no client IPs). The final write
+login still completes within the wait. That bound is per nick only; many
+different nicks from one address meet ``SourceThrottle``. The final write
 transaction re-checks the stored hash, that the account still exists and that it
 is not blocked before opening a session. Session resolution is one read-only JOIN
 query with no lock and no transaction. The clock is injected (``now``); expiry
@@ -32,8 +31,7 @@ Throttle bound: per-nick failures lock with exponential backoff (5 failures ->
 decays after that window, so a stranger cannot lock a nick forever in one
 stretch. An exception during verification records nothing; a right password on
 a blocked account counts nothing; unblock clears the nick's row. Remaining
-limit, documented: the throttle is per nick, not per source address (the store
-never sees client IPs), so a determined stranger can re-lock a nick in each new
+limit, documented: a determined stranger can re-lock a nick in each new
 window; an admin password reset clears the counter. Expiry pruning keeps the
 attempts table bounded to roughly one window of keys.
 
@@ -78,6 +76,12 @@ THROTTLE_WINDOW_SECONDS = 3600.0
 """Cap on one continuous lockout stretch per nick, from its first lock."""
 THROTTLE_LOCK_WAIT_SECONDS = 2.0
 """Max wait for another attempt already in progress on the same nick (then 429)."""
+
+SOURCE_FAILURE_LIMIT = 30
+"""Failed logins and registrations one address may make per window: far above a few friends
+behind one router who mistype a password."""
+SOURCE_WINDOW_SECONDS = 600.0
+MAX_SOURCES = 4096
 
 _SCRYPT_N = 16384
 _SCRYPT_R = 8
@@ -383,6 +387,55 @@ def _invite_from(row: sqlite3.Row) -> Invite:
     )
 
 
+class SourceThrottle:
+    """Failed logins and registrations per source address, whatever the nick (T-0884).
+
+    In memory only. An attempt is counted BEFORE the password is checked and given back unless
+    it failed, so parallel guesses cannot slip past the limit and a success is free.
+    """
+
+    def __init__(self, now: Callable[[], float]) -> None:
+        self._now = now
+        self._lock = threading.Lock()
+        # source -> [window start, attempts], oldest window first
+        self._windows: dict[str, list[float]] = {}
+
+    @contextmanager
+    def attempt(self, source: str) -> Iterator[None]:
+        """Wraps one attempt. Raises ``ThrottledError`` when the source is over its limit."""
+        window = self._take(source)
+        failed = False
+        try:
+            yield
+        except AccountError as exc:
+            failed = not isinstance(exc, ThrottledError)  # refused by the nick limit: no guess
+            raise
+        finally:
+            if not failed:
+                with self._lock:
+                    window[1] -= 1
+
+    def _take(self, source: str) -> list[float]:
+        now = self._now()
+        with self._lock:
+            while self._windows:
+                oldest = next(iter(self._windows))
+                if now - self._windows[oldest][0] < SOURCE_WINDOW_SECONDS:
+                    break
+                del self._windows[oldest]
+            window = self._windows.get(source)
+            if window is None:
+                # shortcut: 4096 addresses at once push out the oldest one early; a limit in
+                # front of the server is the answer to an attack of that size.
+                if len(self._windows) >= MAX_SOURCES:
+                    del self._windows[next(iter(self._windows))]
+                window = self._windows[source] = [now, 0]
+            if window[1] >= SOURCE_FAILURE_LIMIT:
+                raise ThrottledError("Too many failed attempts; try again later.")
+            window[1] += 1
+            return window
+
+
 class _NickLockEntry:
     __slots__ = ("lock", "users")
 
@@ -403,6 +456,7 @@ class AccountStore:
         self._lock = threading.RLock()
         self._nick_locks_meta = threading.Lock()
         self._nick_locks: dict[str, _NickLockEntry] = {}
+        self.sources = SourceThrottle(now)
         self._memory_uri: str | None = None
         self._anchor: sqlite3.Connection | None = None
         self._path: Path | None = None

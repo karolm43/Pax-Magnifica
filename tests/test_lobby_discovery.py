@@ -511,6 +511,17 @@ def test_lifespan_starts_and_stops_discovery(registry: StaticDataRegistry) -> No
     assert _scanner(port, "other-server").scan() == []
 
 
+def test_public_server_opens_no_discovery_port(registry: StaticDataRegistry) -> None:
+    port = _free_udp_port()
+    app = create_app(
+        registry=registry, store=EventStore(":memory:"), public=True, discovery_port=port
+    )
+    with TestClient(app):
+        assert app.state.ctx.discovery is None
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.bind(("127.0.0.1", port))  # still free
+
+
 def test_scan_finds_another_server_on_loopback() -> None:
     port = _free_udp_port()
     ad = LobbyAd(

@@ -24,6 +24,7 @@ from src.api.accounts import (
     Invite,
 )
 from src.api.actor import AccountPublic, AdminOnly, identity_of
+from src.api.bundle import visitor_address
 
 router = APIRouter(tags=["accounts"])
 
@@ -142,7 +143,8 @@ def post_register(body: RegisterRequest, request: Request, response: Response) -
     """Register by single-use invite link; logs the new account in."""
     store = _store(request)
     try:
-        account, token = store.register(body.invite_token, body.nick, body.password)
+        with store.sources.attempt(visitor_address(request.scope)):
+            account, token = store.register(body.invite_token, body.nick, body.password)
     except AccountError as exc:
         raise _fail(exc) from exc
     _set_session_cookie(response, request, token)
@@ -151,9 +153,11 @@ def post_register(body: RegisterRequest, request: Request, response: Response) -
 
 @router.post("/account/login", dependencies=[AccountPublic], response_model=AccountView)
 def post_login(body: LoginRequest, request: Request, response: Response) -> AccountView:
-    """Log in with nick + password (throttled per nick after failed attempts)."""
+    """Log in with nick + password (throttled per nick and per address after failed attempts)."""
+    store = _store(request)
     try:
-        account, token = _store(request).login(body.nick, body.password)
+        with store.sources.attempt(visitor_address(request.scope)):
+            account, token = store.login(body.nick, body.password)
     except AccountError as exc:
         raise _fail(exc) from exc
     _set_session_cookie(response, request, token)
