@@ -50,19 +50,24 @@ describe("Mahact board effect (RULES.md 62.23)", () => {
         fact({ type: "leader", player_id: "p1", value: "mahacthero", detail: "purged" }),
         fact({ type: "area", player_id: "p1", value: "102", detail: "benediction_origin" }),
         fact({ type: "area", player_id: "p1", value: "103", detail: "benediction" }),
+        fact({ type: "area", player_id: "p3", value: "103", detail: "loss" }),
+        fact({ type: "area", player_id: "p2", value: "102", detail: "loss" }),
       ]),
       isHero,
     );
     expect(moments).toHaveLength(1);
     const hero = moments[0];
     expect(hero.kind === "hero" && hero.leaderId).toBe("mahacthero");
+    expect(hero).toMatchObject({ victim: "p2" });
     expect(hero.kind === "hero" && hero.areas?.map((a) => `${a.position}:${a.kind}`)).toEqual([
       "102:benediction_origin",
       "103:benediction",
+      "103:loss",
+      "102:loss",
     ]);
   });
 
-  it("the recipe is the Mahact's own binding chain, with flash, quake and sounds", () => {
+  it("the impact and quake coincide and the last sound precedes release", () => {
     const recipe = HERO_BOARD_FX.mahacthero;
     expect(recipe.mark).toBe("benediction");
     expect(recipe.flashAt).toBeGreaterThan(0);

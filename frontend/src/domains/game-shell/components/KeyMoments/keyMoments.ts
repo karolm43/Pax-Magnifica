@@ -183,6 +183,9 @@ export type KeyMoment =
    */
   | {
       kind: "signature";
+      hitShip?: string;
+      detail?: string;
+      sourcePosition?: string;
       seq: number;
       player: string;
       ability: string;
@@ -379,6 +382,14 @@ function playerMoments(entry: ActivityEntry, { isHero }: MomentContext): KeyMome
       kind: f.detail as HeroArea["kind"],
     }));
   if (hero?.kind === "hero" && areas.length > 0) hero.areas = areas;
+  // The hero owns both named areas, not necessarily the fleet. Only the player
+  // losing units at the origin was moved (activity._hero_area_facts).
+  if (hero?.kind === "hero" && hero.leaderId === "mahacthero") {
+    const origin = areas.find((area) => area.kind === "benediction_origin");
+    const moved = origin && a.facts.find((f) =>
+      f.type === "area" && f.detail === "loss" && f.value === origin.position);
+    if (moved?.player_id) hero.victim = moved.player_id;
+  }
   // The exact planet a hero acted on (fact `hero_planet` - Devour World, RULES.md 62.24). A hero
   // that places ground forces names each planet again WITH a count (Yin, RULES.md 64.4): the
   // planet list is de-duplicated and the counts let the mark draw the pieces that really landed.
@@ -540,6 +551,10 @@ function signatureMoments(
     string,
     {
       player: string;
+      hitShip?: string;
+      detail?: string;
+      ability: string;
+      sourcePosition?: string;
       positions: string[];
       planets: string[];
       units: SignatureUnits[];
@@ -550,8 +565,26 @@ function signatureMoments(
   for (const f of a.facts) {
     if (f.type !== "ability_used" || !f.value || !f.player_id) continue;
     if (f.value.startsWith("leaders:") && isHero(f.value.slice("leaders:".length))) continue;
-    if (!signatureRecipe(f.value)) continue;
-    const slot = byComponent.get(f.value) ?? {
+    if (!signatureRecipe(f.value, f.detail)) continue;
+    // Putting a pact into play is not its bonus. The PAX Gate action does
+    // not place infantry, and a Silver Flame purge is not another roll.
+    if (f.value === "promissory_notes:dark_pact" && f.detail !== "you each gain 1 TG") continue;
+    if (f.value === "promissory_notes:blood_pact" && f.detail !== "+4 votes") continue;
+    if (f.value === "technologies:lgf" && f.units?.infantry !== 1) continue;
+    if (f.value === "relics:thesilverflame" && !/^rolled (10|[1-9])$/.test(f.detail ?? "")) continue;
+    if (f.value === "breakthroughs:yinbt" && !f.detail?.startsWith("alliance: ")) continue;
+    // Both Shard triggers can speak on transfer. Only the recipient gained a point.
+    const shard = f.value === "relics:shard";
+    if (shard && !a.facts.some((r) => r.type === "relic" && r.value === "shard" &&
+      r.detail === "gained" && r.player_id === f.player_id)) continue;
+    const jump = f.value === "units:nomad_flagship" || f.value === "units:nomad_flagship2";
+    if (jump && (!f.source_position || !f.position || f.source_position === f.position)) continue;
+    if (f.value === "breakthroughs:naazbt" && !f.detail?.startsWith("Eidolon Maximum in system ") &&
+      !f.detail?.startsWith("Eidolon Maximum gone") && f.detail !== "Eidolon Maximum repaired") continue;
+    const key = f.value === "breakthroughs:naazbt" ? `${f.value}|${f.detail}`
+      : jump ? `${f.value}|${f.source_position}|${f.position}` : `${f.value}|${f.player_id}`;
+    const slot = byComponent.get(key) ?? {
+      ability: f.value,
       player: f.player_id,
       positions: [],
       planets: [],
@@ -564,6 +597,18 @@ function signatureMoments(
     // `{}` is a fact too (nothing placed): only a missing field keeps the glyph's default.
     if (f.units) slot.units.push({ planet: f.planet ?? null, units: f.units });
     if (f.victim) slot.victim = f.victim;
+    if (jump && f.source_position) slot.sourcePosition = f.source_position;
+    if (shard) slot.victim = a.facts.find((r) => r.type === "relic" && r.value === "shard" && r.detail === "lost")?.player_id ?? null;
+    if (f.detail && ["breakthroughs:yinbt", "breakthroughs:naazbt", "relics:obsidian", "relics:thesilverflame"].includes(f.value)) {
+      slot.detail = f.detail;
+    }
+    if (f.value === "units:naaz_mech_space" && !f.position) {
+      const position = /^Eidolon again in system (\S+)$/.exec(f.detail ?? "")?.[1];
+      if (position) slot.positions.push(position);
+    }
+    if (f.value === "abilities:devotion") {
+      slot.hitShip = /^1 hit on ([a-z0-9_]+)$/.exec(f.detail ?? "")?.[1];
+    }
     // The units the effect destroyed or captured (Exotrireme II, Devour): one glyph, so the
     // counts of every note of this component in the entry are summed.
     if (f.lost) {
@@ -572,13 +617,16 @@ function signatureMoments(
         lost[baseType] = (lost[baseType] ?? 0) + count;
       }
     }
-    byComponent.set(f.value, slot);
+    byComponent.set(key, slot);
   }
-  return [...byComponent].map(([ability, slot]) => ({
+  return [...byComponent.values()].map((slot) => ({
     kind: "signature" as const,
     seq,
     player: slot.player,
-    ability,
+    ability: slot.ability,
+    ...(slot.sourcePosition && { sourcePosition: slot.sourcePosition }),
+    ...(slot.detail && { detail: slot.detail }),
+    ...(slot.hitShip && { hitShip: slot.hitShip }),
     positions: slot.positions,
     planets: slot.planets,
     units: slot.units,

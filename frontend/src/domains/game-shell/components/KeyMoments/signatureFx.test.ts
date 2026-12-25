@@ -6,7 +6,7 @@ import { SIGNATURE_FX, isBattleRecipe, signatureRecipe, surfaceRecipe } from "./
 
 /** A signature must name a real component: `abilities:`, `units:`, `technologies:`, `breakthroughs:`,
  * `promissory_notes:` or a non-hero `leaders:` id. */
-const COMPONENT = /^(abilities|units|technologies|breakthroughs|promissory_notes|leaders):[a-z0-9_-]+$/;
+const COMPONENT = /^(abilities|units|technologies|breakthroughs|promissory_notes|leaders|relics):[a-z0-9_-]+$/;
 
 /** Micro marks: no dim, no sweep, and never longer than the queue's own limit (RULES.md 64.5). */
 const MICRO_MAX_MS = 1200;

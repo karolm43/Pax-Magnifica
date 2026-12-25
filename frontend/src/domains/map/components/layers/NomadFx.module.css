@@ -289,3 +289,50 @@
     animation-iteration-count: 1 !important;
   }
 }
+.jump { color: rgb(var(--tone)); }
+.receiver { animation: receive var(--fx-ms) both; }
+.emitter { animation: emit var(--fx-ms) both; }
+.dialSpin { animation: turnDial var(--fx-ms) both; }
+.fold { animation: foldSpace var(--fx-ms) both; }
+.hop {
+  filter: drop-shadow(0 0 5px white);
+  animation: jumpShip var(--fx-ms) calc(var(--lag) * var(--fx-ms)) both;
+}
+.recoil { animation: wakeRing var(--fx-ms) both; }
+@keyframes receive {
+  0% { scale: .08 1; opacity: 0; }
+  16%, 51% { scale: 1; opacity: 1; }
+  60% { scale: 1.24 .86; }
+  72% { scale: 1; }
+  96%, 100% { scale: .1; opacity: 0; }
+}
+@keyframes emit {
+  0%, 11% { scale: .1; opacity: 0; }
+  25%, 39% { scale: 1; opacity: 1; }
+  56%, 100% { scale: .03 1.4; opacity: 0; }
+}
+@keyframes turnDial { to { rotate: var(--turn); } }
+@keyframes foldSpace {
+  0%, 36%, 69%, 100% { opacity: 0; scale: 1 .01; }
+  49% { scale: 1; opacity: .8; }
+}
+@keyframes jumpShip {
+  0% { opacity: 0; }
+  16% { opacity: 1; }
+  31% { translate: -22px; scale: .86 1.12; animation-timing-function: ease-in; }
+  46% { translate: 8px; scale: 1.6 .25; }
+  54% { translate: var(--hop); scale: 1.7 .36; }
+  61% { translate: calc(var(--hop) + 17px); scale: .8 1.19; }
+  74%, 87% { translate: var(--hop); scale: 1; opacity: 1; }
+  100% { translate: var(--hop); opacity: 0; }
+}
+@keyframes wakeRing {
+  0%, 54% { scale: .5; opacity: 0; }
+  59% { opacity: 1; }
+  83%, 100% { scale: 1.9; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jump * { animation: none; }
+  .hop { translate: var(--hop); }
+  .fold { opacity: .35; }
+}

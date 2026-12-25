@@ -37,6 +37,8 @@ export const SPOT = {
 
 /** What stands in the middle: the situation in which the component resolves. */
 export type FxScene = {
+  benediction?: boolean;
+  avernus?: boolean;
   /** System in the middle (default: a two-planet system, one planet each). */
   stage?: string;
   /** System at the owner's home (default: the faction's own). */
@@ -147,6 +149,13 @@ export function fxDocument(owner: string, scene: FxScene = {}): PlayerDataRespon
     [SPOT.empty]: system(ids[SPOT.empty], {}, []),
     [SPOT.mecatol]: system(ids[SPOT.mecatol], {}, [{ owner, units: [unit("gf", 2)] }]),
   };
+  if (scene.benediction) {
+    tileUnitData[SPOT.stage].space[rival] = [unit("dn", 1), unit("cv", 1), unit("ca", 2)];
+    tileUnitData[SPOT.wormhole].space = {};
+  }
+  if (scene.avernus) {
+    tileUnitData[SPOT.empty].space[owner] = [{ entityType: "token", entityId: "avernus", count: 1 }];
+  }
   return {
     gameName: "dev-fx",
     ringCount: 3,

@@ -9,6 +9,7 @@ import { BattleSmoke, type SmokeTrail } from "./BattleSmoke";
 import type { FlightDirector } from "./flightDirector";
 import type { PlannedShot } from "./manoeuvres";
 import { measureField } from "./volleyField";
+import { SignatureShot, type Weapon } from "./SignatureShot";
 
 import { playBattleSound, type SoundName } from "./battleSound";
 import styles from "./BattleOverlay.module.css";
@@ -777,6 +778,7 @@ export const BATTLE_BACKGROUND: Record<"space" | "ground", string> = {
 
 type Shot = {
   id: string;
+  weapon?: Weapon;
   x1: number;
   y1: number;
   tx: number;
@@ -1014,6 +1016,7 @@ export function VolleyLayer({
           {
             ...arms,
             id: bolt.id,
+            weapon: bolt.weapon,
             x1: from.x,
             y1: from.y,
             relay: from.relay || undefined,
@@ -1156,6 +1159,7 @@ export function VolleyLayer({
       return [
         {
           id: bolt.id,
+          weapon: bolt.weapon,
           x1: from.x,
           y1: from.y,
           relay: from.relay || undefined,
@@ -1203,13 +1207,13 @@ export function VolleyLayer({
       const zone = m.zones.get(side);
       if (hits.length === 0 || !zone) return [];
       const c = center(zone);
-      const last = Math.max(...hits.map((h) => h.delayMs));
+      const last = Math.max(...hits.map((h) => h.delayMs + travelOf(h)));
       return [
         {
           id: `${volley.id}-blast-${side}`,
           x: c.x,
           y: c.y,
-          delayMs: last + TRAVEL_MS,
+          delayMs: last,
           power: Math.min(hits.length, 6),
         },
       ];
@@ -1357,7 +1361,10 @@ export function VolleyLayer({
             />,
           ];
         })}
-      {shots.list.map((s, n) => isTyrantShot(s) ? (
+      {shots.list.map((s, n) => s.weapon ? (
+        <SignatureShot key={s.id} weapon={s.weapon} x1={s.x1} y1={s.y1} len={s.len}
+          angle={s.angle} delayMs={s.delayMs} travelMs={travelOf(s)} hit={s.hit} afb={s.afb} />
+      ) : isTyrantShot(s) ? (
         // Tyrant's Lament (T-0179): its own round on the shared beam geometry - no side colour.
         <span
           key={s.id}
@@ -1524,7 +1531,7 @@ export function VolleyLayer({
           />
         ))}
       {shots.list
-        .filter((s) => s.hit || s.ground === "shell" || s.orbital)
+        .filter((s) => !s.weapon && (s.hit || s.ground === "shell" || s.orbital))
         .map((s) => isTyrantShot(s) ? (
           // Tyrant's Lament (T-0179): a cold flash and a ring that close in on the hit - no fire.
           <span

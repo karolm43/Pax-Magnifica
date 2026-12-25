@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tile } from "@/entities/game/types";
 import { useWormholeHoverStore } from "../../wormholeLinks";
@@ -6,7 +6,7 @@ import { WormholeLinkLayer } from "./WormholeLinkLayer";
 
 const creuss = { color: "blue", faction: "ghost", wormholeLinks: { "102": ["104"] } };
 const sol = { color: "red", faction: "sol" };
-let desk: typeof creuss | typeof sol = creuss;
+let desk: (typeof creuss | typeof sol) & { techs?: string[] } = creuss;
 
 vi.mock("@/domains/game-shell/components/TurnControls/useDeskPlayer", () => ({
   useDeskPlayer: () => desk,
@@ -29,6 +29,22 @@ function ownLinks() {
   );
   return container.querySelectorAll('g[data-kind="ALPHA"]');
 }
+
+it("offers the two Lazax gates only while the desk has links back to Mecatol", () => {
+  useWormholeHoverStore.getState().setHovered(null);
+  desk = { ...sol, techs: ["lgf"], wormholeLinks: { "102": ["000"] } };
+  const tiles = [Object.assign(tile("000", "18", 0), { planets: { mr: {} } }), tile("102", "40", 400), tile("104", "39", 800)];
+  const links = () => <WormholeLinkLayer tiles={tiles} contentSize={{ width: 1200, height: 400 }} />;
+  const view = render(links());
+  const gate = view.getByRole("button", { name: /Lazax Gate Folding/ });
+  fireEvent.focus(gate);
+  expect(view.container.querySelectorAll("g[data-kind]")).toHaveLength(2);
+  fireEvent.blur(gate);
+  expect(view.container.querySelectorAll("g[data-kind]")).toHaveLength(0);
+  desk = { ...sol, techs: ["lgf"] };
+  view.rerender(links());
+  expect(view.queryByRole("button")).toBeNull();
+});
 
 describe("WormholeLinkLayer: Quantum Entanglement links (RULES.md 61.7)", () => {
   beforeEach(() => {

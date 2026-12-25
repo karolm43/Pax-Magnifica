@@ -14,6 +14,7 @@ import type { CSSProperties } from "react";
 import type { Tile } from "@/entities/game/types";
 import { HEX_PATH, TILE_HEIGHT, TILE_WIDTH } from "@/entities/geometry/tilePositioning";
 import { shapeCentre } from "./CreussFxMarks";
+import { Piece, type SignatureOwner } from "@/shared/ui/SignatureMarks/SignatureMarks";
 import classes from "./NomadFx.module.css";
 
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
@@ -21,6 +22,44 @@ const seq = <T,>(n: number, f: (i: number) => T): T[] => Array.from({ length: n 
 
 /** Dial ticks: 60 minute marks, every 5th a long hour mark. */
 const TICKS = seq(60, (i) => ({ angle: i * 6, long: i % 5 === 0 }));
+
+/** Memoria folds the two systems together. The destination clock starts first;
+ * II adds two counter-rotating dials and leaves echoes of the flagship. */
+export function MemoriaJump({ from, to, upgraded, owner }: {
+  from: Tile; to: Tile; upgraded: boolean; owner?: SignatureOwner;
+}) {
+  const a = shapeCentre(from);
+  const b = shapeCentre(to);
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+  return (
+    <g className={classes.jump} data-mark="memoria" data-origin={from.position} data-target={to.position}
+      transform={`translate(${a.x} ${a.y}) rotate(${angle})`} style={vars({ "--hop": `${length}px` })}>
+      <path d={`M0 0Q${length / 2} -64 ${length} 0Q${length / 2} 64 0 0`} className={classes.fold} fill="currentColor" />
+      {[0, length].map((x) => (
+        <g key={x} transform={`translate(${x} 0)`}>
+          <g className={x ? classes.receiver : classes.emitter}>
+            <circle r="80" fill="#100b2e" stroke="currentColor" strokeWidth="4" />
+            {seq(upgraded ? 3 : 1, (i) => (
+              <g key={i} className={classes.dialSpin} style={vars({ "--turn": i % 2 ? "150deg" : "-165deg" })}>
+                <circle r={72 + i * 17} stroke="currentColor" strokeWidth="7" strokeDasharray="1 7" fill="none" />
+                <path d={`M0 -${71 + i * 17}L8 -49H-8Z`} fill="#fff" transform={`rotate(${i * 120})`} />
+              </g>
+            ))}
+          </g>
+        </g>
+      ))}
+      {seq(upgraded ? 3 : 1, (i) => (
+        <g key={i} className={classes.hop} style={vars({ "--lag": i * .025 })}>
+          <Piece unit="fs" owner={owner} size={122} heading={135} ghost={i !== 0} />
+        </g>
+      ))}
+      <g transform={`translate(${length} 0)`}>
+        <circle className={classes.recoil} r="74" fill="none" stroke="#fff" strokeWidth="6" />
+      </g>
+    </g>
+  );
+}
 /** Ghost hexes of other probabilities peeling away (angle, distance, rotation, delay). */
 const ECHOES = seq(6, (i) => ({
   angle: i * 60 + 18,
