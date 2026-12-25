@@ -455,7 +455,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .layer:has([data-sig="avernus"], [data-sig="terraces"], [data-sig="starlancer"]) {
+  .layer:has([data-mark="benediction"], [data-mark="memoria"], [data-sig]) {
     animation: none;
   }
 

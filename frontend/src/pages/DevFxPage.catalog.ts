@@ -23,6 +23,8 @@ import {
 import type { HeroArea, SignatureUnits } from "@/domains/game-shell/components/KeyMoments/keyMoments";
 import {
   SIGNATURE_FX,
+  MAXIMUM_RETURN,
+  MAXIMUM_REPAIR,
   isBattleRecipe,
   type SignatureRecipe,
   type SignatureTier,
@@ -51,7 +53,7 @@ export type FxEntry = {
   faction: string;
   tier: SignatureTier | null;
   recipe: SignatureRecipe | { weapon: Weapon; mark: Weapon; ms: number };
-  surface: "map" | "battle";
+  surface: "map" | "battle" | "card";
   scene: FxScene;
   /** What the stage passes to `useHeroFx.play` besides the recipe and the owner. */
   /** The moment also has a portrait scene the page can show (`?scene=1`). */
@@ -70,6 +72,7 @@ export type FxEntry = {
   > & {
     units?: SignatureUnits[];
     hitShip?: string;
+    detail?: string;
     /** Units an in-battle signature destroyed or captured (Exotrireme II, Devour). */
     lost?: Record<string, number>;
   };
@@ -100,6 +103,8 @@ export function componentOf(id: string): Component {
     found = getBreakthroughData(key) ?? {};
   } else if (type === "promissory_notes") {
     found = getPromissoryNoteData(key, {})?.noteData ?? {};
+  } else if (type === "relics") {
+    found = getRelicData(key) ?? {};
   } else if (type === "leaders") {
     const l = getLeaderById(key);
     found = { name: l?.name, faction: l?.faction, text: join(l?.abilityWindow, l?.abilityText) };
@@ -114,6 +119,7 @@ export function componentOf(id: string): Component {
 
 type Placement = {
   hitShip?: string;
+  detail?: string;
   scene?: FxScene;
   areas?: HeroArea[];
   planets?: string[];
@@ -140,9 +146,17 @@ const at = (kind: HeroArea["kind"], ...positions: string[]): HeroArea[] =>
 
 /** Signatures that do not resolve in a mixed two-planet system, and the planets they are about. */
 const SIGNATURE_PLACE: Record<string, Placement> = {
+  "abilities:edict": { victim: { faction: "sol", color: RIVAL_COLOR } },
+  "units:nomad_flagship": { areas: [...at("gain", SPOT.stage), ...at("loss", SPOT.empty)] },
+  "units:nomad_flagship2": { areas: [...at("gain", SPOT.stage), ...at("loss", SPOT.empty)] },
+  "breakthroughs:keleresbt": { areas: at("gain", SPOT.mecatol) },
+  "technologies:lgf": { areas: at("gain", SPOT.mecatol), planets: ["mr"] },
+  "relics:thesilverflame": { detail: "rolled 7" },
+  "relics:shard": { victim: { faction: "sol", color: RIVAL_COLOR } },
+  "breakthroughs:yinbt": { detail: "alliance: The Barony of Letnev (Rear Admiral Farran)" },
   "breakthroughs:letnevbt": { units: [{ planet: null, units: { dreadnought: 1 } }] },
-  "breakthroughs:muaatbt": { areas: at("gain", SPOT.empty) },
-  "promissory_notes:terraform": { planets: ["arinam"] },
+  "breakthroughs:muaatbt": { scene: { avernus: true }, areas: at("gain", SPOT.empty), planets: ["avernus"] },
+  "promissory_notes:terraform": { planets: ["meer"] },
   "units:mahact_mech": { victim: { faction: "sol", color: RIVAL_COLOR } },
   "abilities:devotion": {
     units: [{ planet: null, units: { cruiser: 1 } }],
@@ -270,7 +284,9 @@ const HERO_PLACE: Record<string, Placement> = {
   },
   yssarilhero: { areas: at("kyver", SPOT.rivalHome) },
   mahacthero: {
-    areas: [...at("benediction_origin", SPOT.home), ...at("benediction", SPOT.stage)],
+    scene: { benediction: true },
+    areas: [...at("benediction_origin", SPOT.wormhole), ...at("benediction", SPOT.stage)],
+    victim: { faction: "sol", color: RIVAL_COLOR },
   },
   nekrohero: { areas: at("nekro_devour", SPOT.stage), planets: ["arinam"] },
   nomadhero: {
@@ -287,17 +303,21 @@ const HERO_PLACE: Record<string, Placement> = {
 };
 
 function signatureEntries(): FxEntry[] {
-  return Object.entries(SIGNATURE_FX).map(([key, { tier, recipe }]) => {
+  const entries = { ...SIGNATURE_FX, "breakthroughs:naazbt:return": MAXIMUM_RETURN, "breakthroughs:naazbt:repair": MAXIMUM_REPAIR };
+  return Object.entries(entries).map(([id, { tier, recipe }]) => {
+    const key = id.split(":").slice(0, 2).join(":");
     const battle = isBattleRecipe(recipe);
     const place = SIGNATURE_PLACE[key] ?? {};
     const areas = place.areas ?? at("gain", SPOT.stage);
+    const component = componentOf(key);
     return {
-      id: `signature:${key}`,
-      kind: "signature" as const,
-      ...componentOf(key),
+      id: `signature:${id}`,
+      kind: key.startsWith("relics:") ? "relic" as const : "signature" as const,
+      ...component,
+      name: id.endsWith(":return") ? `${component.name} · Return` : id.endsWith(":repair") ? "Eidolon Maximum · Repair" : component.name,
       tier,
       recipe,
-      surface: battle ? ("battle" as const) : ("map" as const),
+      surface: "card" in recipe ? "card" as const : battle ? ("battle" as const) : ("map" as const),
       scene: place.scene ?? {},
       run: {
         heroId: key,
@@ -305,6 +325,7 @@ function signatureEntries(): FxEntry[] {
         planets: place.planets,
         units: place.units,
         hitShip: place.hitShip,
+        detail: place.detail,
         lost: place.lost,
         victim: place.victim,
       },
@@ -361,7 +382,7 @@ function heroEntries(): FxEntry[] {
         heroTechs: place.heroTechs,
         replaced: place.replaced,
       },
-      focus: [],
+      focus: key === "mahacthero" ? [SPOT.wormhole, SPOT.stage] : [],
     };
   });
 }

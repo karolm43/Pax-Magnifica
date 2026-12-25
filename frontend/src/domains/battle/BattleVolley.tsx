@@ -1203,17 +1203,17 @@ export function VolleyLayer({
       // Planned shots burst on the ship they hit; a fireball between the ships would hide them.
       if (volley.phase === "AFB" || planned) return [];
       // The Tyrant's Lament silences, it does not burn (T-0179): its hits add no fireball.
-      const hits = list.filter((s) => s.hit && s.target === side && !s.weapon && !isTyrantShot(s));
+      const hits = list.filter((s) => s.hit && s.target === side && !isTyrantShot(s));
       const zone = m.zones.get(side);
       if (hits.length === 0 || !zone) return [];
       const c = center(zone);
-      const last = Math.max(...hits.map((h) => h.delayMs));
+      const last = Math.max(...hits.map((h) => h.delayMs + travelOf(h)));
       return [
         {
           id: `${volley.id}-blast-${side}`,
           x: c.x,
           y: c.y,
-          delayMs: last + TRAVEL_MS,
+          delayMs: last,
           power: Math.min(hits.length, 6),
         },
       ];

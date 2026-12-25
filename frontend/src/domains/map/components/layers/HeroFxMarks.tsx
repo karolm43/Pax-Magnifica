@@ -42,6 +42,11 @@ export const center = (t: Tile) => ({
  * printed position). Public board geometry only - the same for every player.
  */
 export function markPoint(t: Tile, planet?: string): { x: number; y: number } {
+  if (planet === "avernus") {
+    const token = Object.values(t.entityPlacements ?? {}).find((e) => e.entityType === "token" && e.entityId === planet);
+    // Same local centre as the Avernus hit disc in PlanetCirclesLayer.
+    if (token) return { x: t.properties.x + token.x + 10, y: t.properties.y + token.y - 10 };
+  }
   const local = planet ? getPlanetPositionsBySystemId(t.systemId)[planet] : undefined;
   return local
     ? { x: t.properties.x + local.x, y: t.properties.y + local.y }
@@ -976,8 +981,9 @@ function victimOwner(victim: MarkOwner | null | undefined): SignatureOwner | und
 
 // Own components in the layer: Nova Seed, Stellar Converter, Creuss (`CreussFxMarks`), Empyrean
 // (`EmpyreanFxMarks`), Nomad (`NomadFxMarks`), Yssaril (`YssarilFxMarks`), Firmament (`FirmamentFxMarks`).
+type TileMark = Exclude<FxMark, "nova" | "converter" | "rift" | "portal" | "voidwing" | "tether" | "timewarp" | "memoria" | "memoriaII" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "fragment" | "breach" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "eternity">;
 const DRAW: Record<
-  Exclude<FxMark, "nova" | "maw" | "converter" | "rift" | "portal" | "voidwing" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "fragment" | "breach" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "eternity" | SignatureGlyphName>,
+  Exclude<TileMark, "maw" | SignatureGlyphName>,
   (props: DrawProps) => ReactNode
 > = {
   bloom: Bloom,
@@ -1017,7 +1023,7 @@ export function Mark({
   marks = 1,
   outline = true,
 }: {
-  mark: Exclude<FxMark, "nova" | "converter" | "rift" | "portal" | "voidwing" | "tether" | "timewarp" | "keyhole" | "benediction" | "devour" | "overwing" | "covenant" | "archon" | "wavefunction" | "tide" | "dive" | "apollo" | "fragment" | "breach" | "sever" | "signal" | "survival" | "dispatch" | "coil" | "orchestra" | "eternity">;
+  mark: TileMark;
   tile: Tile;
   index: number;
   /** The planet the effect happens on (RULES.md 64.5); without it the mark keeps the system centre. */
@@ -1073,7 +1079,8 @@ export function Mark({
             surface="map"
             owner={signatureOwner(owner, units)}
             rival={victimOwner(victim) ?? (mark === "starlancer" ? signatureOwner(owner, undefined) : rivalOwner(players, rivalOn(tile, planet, owner)))}
-            scale={glyphScale(marks)}
+            planet={planet}
+            scale={mark === "terraces" || mark === "avernus" ? 1 : glyphScale(marks)}
           />
         ) : Draw ? (
           <Draw
@@ -1150,7 +1157,7 @@ export function TileMarks({
   /** Technologies the hero swapped (Rin's tank). */
   heroTechs?: number;
 }) {
-  const named = tilePlanets(pods ? Object.keys(pods) : planets, tile);
+  const named = mark === "avernus" ? ["avernus"] : tilePlanets(pods ? Object.keys(pods) : planets, tile);
   const spots: (string | undefined)[] = named.length > 0 ? named : [undefined];
   return (
     <>

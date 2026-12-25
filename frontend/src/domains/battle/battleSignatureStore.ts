@@ -29,6 +29,8 @@ export const BATTLE_MARKS = [
   "raid",
   "splicer",
   "eidolon",
+  "touchdown",
+  "refit",
   "gravleash",
   "devotion",
   "indoctrinate",

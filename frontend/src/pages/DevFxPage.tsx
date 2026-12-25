@@ -50,6 +50,7 @@ import { Unit } from "@/shared/ui/Unit";
 import { GameDataContext } from "@/state/GameContextProvider";
 import { DevBackLink } from "./DevBackLink";
 import { OWNER_COLOR, RIVAL_COLOR, fxBoard, fxDocument, rivalOf } from "./DevFxPage.board";
+import { CardSignature } from "@/domains/game-shell/components/KeyMoments/CardSignature";
 import { FX_CATALOG, fxByFaction, fxEntry, type FxEntry } from "./DevFxPage.catalog";
 import styles from "./DevFxPage.module.css";
 
@@ -101,6 +102,7 @@ function playedRecipe(recipe: SignatureRecipe, { at, speed, short, sound }: Play
   const base = short ? shortRecipe(recipe) : recipe;
   const sounds =
     sound && at === null ? base.sounds?.map((s) => ({ ...s, at: s.at / speed })) : undefined;
+  if ("card" in base) return base;
   if (isBattleRecipe(base)) return { ...base, sounds };
   const map: HeroFxRecipe = { ...base, sounds };
   if (map.revealAt !== undefined) {
@@ -153,6 +155,7 @@ function landingOverride(
 function play(entry: FxEntry, playback: Playback): void {
   if ("weapon" in entry.recipe) return;
   const recipe = playedRecipe(entry.recipe, playback);
+  if ("card" in recipe) return;
   const owner = { faction: entry.faction || "sol", color: OWNER_COLOR };
   if (isBattleRecipe(recipe)) {
     // `?units=` still wins for a still (Ambush with two cruisers or two destroyers).
@@ -397,7 +400,7 @@ export function DevFxPage() {
   // and before it is painted. The layers themselves know nothing about it.
   const runId = useHeroFx((s) => s.run?.id);
   const battleRunId = useBattleSignatureFx((s) => s.run?.id);
-  const running = entry.kind === "volley"
+  const running = entry.kind === "volley" || entry.surface === "card"
     ? `${entry.id}-${take}-${defending}`
     : scene
     ? `scene-${take}-${still}`
@@ -506,6 +509,11 @@ export function DevFxPage() {
               />,
               document.body,
             )
+          ) : "card" in entry.recipe ? (
+            <CardSignature key={`${running}-${at}-${ms}`} recipe={{ ...entry.recipe, ms }} preview
+              player={entry.faction === "empyrean" ? "Sol" : nameOf(entry.faction || "hacan")}
+              other={entry.faction === "empyrean" ? "Empyrean" : entry.run.victim?.faction ?? undefined}
+              detail={entry.run.detail} />
           ) : entry.surface === "battle" ? (
             <BattleStage key={entry.kind === "volley" ? `${running}-${at}` : undefined} entry={entry} defending={defending} stage={stage} />
           ) : (

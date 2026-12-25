@@ -329,8 +329,9 @@ describe("signature glyphs", () => {
     });
   });
 
-  it("covers every signature recipe, map and battle alike", () => {
+  it("covers every single-anchor glyph, map and battle alike", () => {
     for (const [component, fx] of Object.entries(SIGNATURE_FX)) {
+      if ("card" in fx.recipe || fx.recipe.mark === "memoria" || fx.recipe.mark === "memoriaII") continue;
       expect(SIGNATURE_GLYPHS, component).toContain(fx.recipe.mark);
       if (!isBattleRecipe(fx.recipe)) expect(fx.recipe.target, component).toBe("token");
     }

@@ -32,7 +32,11 @@ const WATCHER_SOUNDS: HeroFxRecipe["sounds"] = [
 export type SignatureTier = "A" | "B";
 
 /** A signature draws either on the map (`HeroFxRecipe`) or over the battle field (F2). */
-export type SignatureRecipe = HeroFxRecipe | BattleFxRecipe;
+export type CardFxRecipe = Pick<HeroFxRecipe, "ms" | "sounds" | "dim"> & {
+  card: true;
+  mark: "darkPact" | "bloodPact" | "telepathic" | "alliance" | "shard" | "obsidian" | "silver" | "returnFrame";
+};
+export type SignatureRecipe = HeroFxRecipe | BattleFxRecipe | CardFxRecipe;
 
 export type SignatureFx = {
   tier: SignatureTier;
@@ -72,6 +76,53 @@ export function surfaceRecipe(
  * RULES.md 64.5 in both directions. Blocks F1a/F1b are in; F2-F5 add their factions here.
  */
 export const SIGNATURE_FX: Record<string, SignatureFx> = {
+  // Memoria's predictive flak pods (cardLore.ts:641). The receiving clock starts
+  // before the emitting one. II peels back three nested layers of the same instant.
+  "units:nomad_flagship": {
+    tier: "A",
+    recipe: { target: "token", area: { self: true, kinds: ["gain"] }, mark: "memoria", tone: "186 136 255", ms: 3100, dim: .39 },
+  },
+  "units:nomad_flagship2": {
+    tier: "A",
+    recipe: { target: "token", area: { self: true, kinds: ["gain"] }, mark: "memoriaII", tone: "255 117 206", ms: 3600, dim: .48 },
+  },
+  // cardLore.ts: the silent Empyrean handoff and the four votes rising in unison.
+  "promissory_notes:dark_pact": { tier: "B", recipe: { card: true, mark: "darkPact", ms: 1200 } },
+  "promissory_notes:blood_pact": { tier: "B", recipe: { card: true, mark: "bloodPact", ms: 1200 } },
+  // telepathic / naalu0: a thought becomes the initiative seal on the strategy card.
+  "abilities:telepathic": { tier: "B", recipe: { card: true, mark: "telepathic", ms: 1200 } },
+  // yinbt: the brother inherits the other commander's ability, not their colour.
+  "breakthroughs:yinbt": { tier: "A", recipe: { card: true, mark: "alliance", ms: 3300 } },
+  // pok.json: the broken throne changes hands; the black blade takes a secret.
+  "relics:shard": { tier: "A", recipe: { card: true, mark: "shard", ms: 2900 } },
+  "relics:obsidian": { tier: "B", recipe: { card: true, mark: "obsidian", ms: 1200 } },
+  // Shen're Ix Ianovar (cardLore.ts). The losing home hex is no longer on the map.
+  "relics:thesilverflame": { tier: "A", recipe: { card: true, mark: "silver", ms: 3400 } },
+  // cardLore.ts keleresbt: a ring of sensor spires rises over Imperial Intelligence.
+  "breakthroughs:keleresbt": {
+    tier: "A",
+    recipe: { target: "token", area: { self: true, kinds: ["gain"] }, mark: glyphMark("vigilia"), tone: "123 214 255", dim: .3, ms: 3300 },
+  },
+  // Both of Il Na Viroset's tokens leave the reactivated system (mahact.py:810).
+  "leaders:mahactcommander": {
+    tier: "B",
+    recipe: { target: "token", area: { self: true, kinds: ["gain"] }, mark: glyphMark("recall"), tone: "255 194 82", ms: 1200 },
+  },
+  // Lazax Gate Folding's exhaust note is the infantry placement, not a wormhole opening.
+  "technologies:lgf": {
+    tier: "A",
+    recipe: { target: "token", area: { self: true, kinds: ["gain"] }, mark: glyphMark("lazax"), tone: "213 160 255", ms: 2600, dim: .22 },
+  },
+  // Absolute Synergy and the end-of-combat flip (cardLore.ts naaz_voltron / naaz_mech_space).
+  "breakthroughs:naazbt": {
+    tier: "A",
+    recipe: { target: "token", area: { self: true, kinds: ["gain"] }, mark: glyphMark("maximum"), tone: "102 255 176", ms: 3200, dim: .34 },
+  },
+  "units:naaz_mech_space": {
+    tier: "B",
+    recipe: { target: "token", area: { self: true, kinds: ["gain"] }, mark: glyphMark("touchdown"), tone: "98 228 255", ms: 1200 },
+    battle: { battle: { anchor: "self" }, mark: "touchdown", tone: "98 228 255", ms: 1200 },
+  },
   // cardLore.ts letnevbt: Farran brings the chosen prow into a moon's well.
   "breakthroughs:letnevbt": {
     tier: "B",
@@ -81,7 +132,7 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
   "breakthroughs:muaatbt": {
     tier: "A",
     recipe: {
-      target: "token", mark: "avernus", tone: "255 143 58", ms: 3400, dim: 0.3,
+      target: "token", mark: "avernus", tone: "255 143 58", ms: 4000, dim: 0.42,
       area: { self: true, kinds: ["gain"] },
     },
   },
@@ -89,7 +140,7 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
   "promissory_notes:terraform": {
     tier: "A",
     recipe: {
-      target: "token", mark: "terraces", tone: "97 250 210", ms: 3200, dim: 0.25,
+      target: "token", mark: "terraces", tone: "97 250 210", ms: 4100, dim: 0.36,
       area: { self: true, kinds: ["gain"] },
     },
   },
@@ -187,10 +238,8 @@ export const SIGNATURE_FX: Record<string, SignatureFx> = {
       ],
     },
   },
-  // Mahact - Edict (win a combat: a rival's command token joins the Mahact fleet pool). A crimson
-  // gene helix reaches across the system, its ring turns, and a command chip is dragged out of it
-  // towards the Mahact sheet. Played INSIDE the battle window (block F2): it fires when the combat
-  // is won, while the combat is still open and the window still covers the map.
+  // Edict (mahact.py:222): the rival's command token is seized by crimson
+  // pincers and forced into the Mahact fleet pool when the battle is won.
   "abilities:edict": {
     tier: "A",
     recipe: {
@@ -675,6 +724,13 @@ export const FACT_SIGNATURE_FX: Record<string, SignatureFx> = {
 };
 
 /** The recipe for a component id, or `undefined` when that component has no animation. */
-export function signatureRecipe(component: string): SignatureFx | undefined {
+export const MAXIMUM_RETURN: SignatureFx = { tier: "B", recipe: { card: true, mark: "returnFrame", ms: 1200 } };
+export const MAXIMUM_REPAIR: SignatureFx = {
+  tier: "B", recipe: { battle: { anchor: "self" }, mark: "refit", tone: "117 255 185", ms: 1200 },
+};
+
+export function signatureRecipe(component: string, detail?: string | null): SignatureFx | undefined {
+  if (component === "breakthroughs:naazbt" && detail === "Eidolon Maximum repaired") return MAXIMUM_REPAIR;
+  if (component === "breakthroughs:naazbt" && detail?.startsWith("Eidolon Maximum gone")) return MAXIMUM_RETURN;
   return SIGNATURE_FX[component] ?? FACT_SIGNATURE_FX[component];
 }

@@ -1,160 +1,129 @@
-/**
- * The Mahact on the board (RULES.md 62.23, 64.4) — Airo Shir Aur: Benediction
- * (`HERO_BOARD_FX.mahacthero`, 7.2 s), between the ORIGIN system (area `benediction_origin`) and
- * the COMBAT system (area `benediction`):
- * - over the origin a crimson gene-sigil unfolds: two counter-rotating rune rings and a double
- *   helix that twists tighter and tighter (the sorcerers seize the fleet);
- * - a golden chain of command whips from the origin to the combat system; glowing motes (the
- *   seized ships) are dragged along it;
- * - with the board flash (3.4 s) six chain links slam shut in a ring around the combat system and
- *   lock (neither side may retreat), the Mahact crown flares above them, a shockwave rolls out;
- * - the chains glow on, then everything fades by 7 s.
- * Fixed pseudo-random layouts (no `Math.random` in render — everybody sees the same effect).
- */
 import type { CSSProperties } from "react";
 import type { Tile } from "@/entities/game/types";
+import { Piece } from "@/shared/ui/SignatureMarks/SignatureMarks";
+import type { HeroFxRun } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
 import { shapeCentre } from "./CreussFxMarks";
-import classes from "./MahactFx.module.css";
+import s from "./MahactFx.module.css";
 
-const vars = (v: Record<string, string | number>) => v as CSSProperties;
-const seq = <T,>(n: number, f: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => f(i));
+const series = (length: number) => Array.from({ length }, (_, i) => i);
 
-/** Runes on the two sigil rings (angle). */
-const RUNES = seq(12, (i) => i * 30);
-/** Motes dragged along the chain (delay, size). */
-const MOTES = seq(7, (i) => ({ lag: i * 140, r: 5 + ((i * 3) % 4) }));
-/** Links of the binding ring around the combat system. */
-export const BINDING_LINKS = 6;
-
-/** A double helix (two sine strands) of `len` along the y axis, `amp` wide, `turns` twists. */
-export function helixPaths(len: number, amp: number, turns: number): [string, string] {
-  const steps = 24;
-  const strand = (phase: number) =>
-    seq(steps + 1, (k) => {
-      const t = k / steps;
-      const x = amp * Math.sin(t * turns * Math.PI * 2 + phase);
-      const y = -len / 2 + t * len;
-      return `${k ? "L" : "M"} ${x.toFixed(1)} ${y.toFixed(1)}`;
-    }).join(" ");
-  return [strand(0), strand(Math.PI)];
-}
-
-/** The chain from (0, 0) to (dx, dy): a sagging quadratic curve (the whip). */
-export function chainPath(dx: number, dy: number): string {
-  const mx = dx / 2;
-  const my = dy / 2;
-  const len = Math.hypot(dx, dy) || 1;
-  const sag = Math.min(140, len * 0.28);
-  // Control point pushed sideways from the middle (perpendicular to the line).
-  const cx = mx - (dy / len) * sag;
-  const cy = my + (dx / len) * sag;
-  return `M 0 0 Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${dx.toFixed(1)} ${dy.toFixed(1)}`;
-}
-
-/** One chain link: a rounded oblong ring `w` long. */
-export function linkPath(w: number): string {
-  const h = w * 0.42;
-  const r = h / 2;
-  return [
-    `M ${-w / 2 + r} ${-r}`,
-    `L ${w / 2 - r} ${-r}`,
-    `A ${r} ${r} 0 0 1 ${w / 2 - r} ${r}`,
-    `L ${-w / 2 + r} ${r}`,
-    `A ${r} ${r} 0 0 1 ${-w / 2 + r} ${-r}`,
-    "Z",
-  ].join(" ");
-}
-
-/** Gradients (tone from `--tone` of the layer). */
 export function MahactFxDefs() {
-  const c = (color: string, opacity = 1) => ({ stopColor: color, stopOpacity: opacity });
-  const tone = (a: number) => c("rgb(var(--tone))", a);
   return (
     <defs>
-      <radialGradient id="fxGeneSigil">
-        <stop offset="0%" style={c("#fff", 0.9)} />
-        <stop offset="30%" style={tone(0.75)} />
-        <stop offset="70%" style={c("rgb(120 10 30)", 0.35)} />
-        <stop offset="100%" style={c("rgb(60 0 10)", 0)} />
-      </radialGradient>
-      <linearGradient id="fxCommandChain" x1="0" x2="1" y1="0" y2="0">
-        <stop offset="0%" style={c("rgb(220 40 60)", 0.9)} />
-        <stop offset="50%" style={c("rgb(255 214 120)", 1)} />
-        <stop offset="100%" style={c("rgb(220 40 60)", 0.9)} />
+      <linearGradient id="edictGold" x2=".8" y2="1">
+        <stop stopColor="#fff8b6" /><stop offset=".18" stopColor="#c37228" />
+        <stop offset=".35" stopColor="#ffde7d" /><stop offset=".52" stopColor="#fffcce" />
+        <stop offset=".54" stopColor="#bc6828" /><stop offset="1" stopColor="#451125" />
       </linearGradient>
+      <radialGradient id="edictFire">
+        <stop stopColor="#fffde1" /><stop offset=".12" stopColor="#ffb02e" />
+        <stop offset=".36" stopColor="#ee1639" stopOpacity=".88" />
+        <stop offset="1" stopColor="#540029" stopOpacity="0" />
+      </radialGradient>
     </defs>
   );
 }
 
-/** Benediction: the sigil over `from`, the chain to `to` and the binding ring around `to`. */
-export function BenedictionMark({ from, to }: { from: Tile; to: Tile }) {
+/** The outstretched hand of Airo Shir Aur (cardLore.ts:22). Each joint is a
+ * separate plate. The last finger straightens just as the ships pull back. */
+function Archon() {
+  return (
+    <g className={s.archon}>
+      <circle r="175" fill="url(#edictFire)" />
+      <g className={s.sun}>
+        {series(36).map((i) => (
+          <path key={i} transform={`rotate(${10 * i})`} fill="url(#edictGold)"
+            d={`M-3 -86L0 -${i % 3 ? 121 : 166}L3 -86Z`} />
+        ))}
+        <circle r="90" fill="#250b22" stroke="#ffe199" strokeWidth="2" />
+        <circle r="82" fill="none" stroke="#c95139" strokeWidth="5" strokeDasharray="1 5" />
+      </g>
+      <g className={s.hand} fill="url(#edictGold)" stroke="#4d1720" strokeWidth="2">
+        <path d="M-32 58L-53 126L0 155L53 126L32 58Z" />
+        {series(3).map((i) => (
+          <path key={i} transform={`translate(0 ${i * 13})`} d="M-42 68L0 86L42 68L40 81L0 98L-40 81Z" />
+        ))}
+        {[-37, -13, 12, 36].map((x, i) => (
+          <g key={x} transform={`translate(${x} -25) rotate(${x * .44})`}>
+            <g className={s.finger} style={{ animationDelay: `${410 + i * 120}ms` }}>
+              <path d="M-11 0L-10 -38L0 -44L10 -38L11 0L0 8Z" />
+              <path d="M-10 -42L-8 -66L0 -73L8 -66L10 -42L0 -47Z" />
+              <path d={`M-8 -70L0 -${[98, 116, 105, 85][i]}L8 -70L0 -76Z`} />
+              <path d="M0 -36V-7M0 -62V-51" stroke="#fff6ad" />
+            </g>
+          </g>
+        ))}
+        <path d="M-45 38L-73 7L-85 -27L-65 -20L-53 -3L-32 3Z" />
+        <path d="M-49 -27L0 -16L49 -27L45 22L29 64L0 79L-31 63L-50 22Z" />
+        <path fill="#500f23" d="M-39 -12L0 0L39 -12L31 24L0 62L-31 24Z" />
+        <path d="M-33 10L0 24L33 10L0 49Z" />
+        <path fill="#fff394" d="M0 -9L15 12L0 37L-15 12Z" />
+        <path fill="#c70939" d="M0 -2L8 12L0 29L-8 12Z" />
+      </g>
+      <path className={s.flare} fill="#fffad1" d="M-173 12L-7 6L0 -89L7 6L173 12L7 18L0 87L-7 18Z" />
+    </g>
+  );
+}
+
+export function BenedictionMark({ from, to, moved }: { from: Tile; to: Tile; moved?: HeroFxRun["victim"] }) {
   const a = shapeCentre(from);
   const b = shapeCentre(to);
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const chain = chainPath(dx, dy);
-  const [strandA, strandB] = helixPaths(150, 34, 2.5);
+  const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+  const length = Math.hypot(dx, dy);
+  const owner = moved?.color ? { faction: moved.faction, color: moved.color } : undefined;
+  const fleet = owner && (to.unitsByFaction[owner.faction ?? ""] ?? to.unitsByFaction[owner.color]);
+  // The destination contains the survivors, not the pre-rift fleet. Group stacks
+  // so even very large fleets fit through the gap between the blades.
+  const ships = fleet?.filter((u) => u.entityType === "unit" && u.count > 0) ?? [];
   return (
-    <g className={classes.benediction} data-mark="benediction">
-      {/* Origin: the gene-sigil seizes the fleet. */}
-      <g className={classes.origin} data-origin transform={`translate(${a.x} ${a.y})`}>
-        <circle className={classes.sigilGlow} r={150} fill="url(#fxGeneSigil)" />
-        <g className={classes.ringOuter}>
-          <circle className={classes.ring} r={128} />
-          {RUNES.map((angle) => (
-            <rect
-              key={angle}
-              className={classes.rune}
-              x={-5}
-              y={-136}
-              width={10}
-              height={16}
-              rx={2}
-              transform={`rotate(${angle})`}
-            />
+    <g data-mark="benediction" className={s.scene}>
+      <g data-origin={from.position} transform={`translate(${a.x} ${a.y})`}>
+        <Archon />
+        <g transform={`rotate(${angle})`} style={{ "--distance": `${length}px` } as CSSProperties}>
+          {[-1, 0, 1].map((i) => (
+            <path key={i} className={s.command} pathLength="1" fill="none"
+              stroke={i ? "#ffb84c" : "#ffffda"} strokeWidth={i ? 2 : 5}
+              d={`M0 0 Q${length / 2} ${i * 92} ${length} 0`} />
+          ))}
+          {ships.map(({ entityId, count }, i) => (
+            <g key={entityId} className={s.flight} data-faction={owner?.faction}
+              style={{ animationDelay: `${1160 + i * 48}ms` }}>
+              <g transform={`translate(${-38 * Math.floor(i / 3)} ${(i % 3 - (Math.min(3, ships.length) - 1) / 2) * 46})`}>
+                <path className={s.wake} d="M-146 0L-16 -5V5Z" fill="#ffb040" />
+                <Piece owner={owner} unit={entityId} size={56} heading={135} />
+                {count > 1 && <text transform={`rotate(${-angle})`} x="16" y="21" className={s.label}>×{count}</text>}
+              </g>
+            </g>
           ))}
         </g>
-        <g className={classes.ringInner}>
-          <circle className={classes.ring} r={92} strokeDasharray="14 10" />
+      </g>
+      {ships.length > 0 && <g data-target={to.position} transform={`translate(${b.x} ${b.y})`}>
+        <circle className={s.light} r="230" fill="url(#edictFire)" />
+        <g className={s.prison}>
+          {series(6).map((i) => (
+            <g key={i} transform={`rotate(${i * 60})`}>
+              <g className={s.blade}>
+                <path fill="#2b0c22" stroke="#ffd681" strokeWidth="2" d="M-76 -112L-38 -142L0 -131L38 -142L76 -112L44 -83L0 -72L-44 -83Z" />
+                <path fill="url(#edictGold)" d="M-72 -111L-37 -137L0 -117L37 -137L72 -111L0 -88Z" />
+                <path fill="#891128" d="M-59 -111L0 -101L59 -111L0 -83Z" />
+                <path fill="url(#edictGold)" stroke="#ffe09b" d="M0 -164L19 -116L0 -62L-19 -116Z" />
+                <path fill="#c31534" d="M0 -145L9 -116L0 -84L-9 -116Z" />
+                <path fill="#ffeda4" d="M0 -132L3 -115L0 -96L-3 -115Z" />
+              </g>
+            </g>
+          ))}
         </g>
-        <g className={classes.helix}>
-          <path className={classes.strand} d={strandA} />
-          <path className={classes.strandB} d={strandB} />
+        <g className={s.shock} fill="none" stroke="#ffe594">
+          <circle r="103" strokeWidth="4" /><circle r="96" />
+          {series(48).map((i) => <path key={i} transform={`rotate(${i * 7.5})`} d={`M0 -104V-${108 + i * 19 % 41}`} />)}
         </g>
-      </g>
-      {/* The chain of command whipping to the combat system, the seized ships dragged along. */}
-      <g transform={`translate(${a.x} ${a.y})`}>
-        <path className={classes.chain} data-chain d={chain} pathLength={100} stroke="url(#fxCommandChain)" />
-        {MOTES.map((m, k) => (
-          <circle
-            key={k}
-            className={classes.mote}
-            data-mote
-            r={m.r}
-            style={vars({ offsetPath: `path("${chain}")`, "--lag": `${m.lag}ms` })}
-          />
-        ))}
-      </g>
-      {/* Combat system: the binding ring locks - no retreat. */}
-      <g className={classes.target} data-target transform={`translate(${b.x} ${b.y})`}>
-        <circle className={classes.shock} r={60} />
-        {seq(BINDING_LINKS, (k) => (
-          <g key={k} transform={`rotate(${k * (360 / BINDING_LINKS)}) translate(0 -118)`}>
-            <path
-              className={classes.link}
-              data-link
-              d={linkPath(78)}
-              style={vars({ "--k": k })}
-              transform={k % 2 ? "rotate(90)" : undefined}
-            />
-          </g>
-        ))}
-        <path
-          className={classes.crown}
-          data-crown
-          d="M -46 18 L -40 -22 L -20 0 L 0 -34 L 20 0 L 40 -22 L 46 18 Z"
-        />
-      </g>
+        <g className={s.seal}>
+          <path d="M-104 74H104L78 102H-78Z" fill="#250b19" stroke="#fddc8c" />
+          <text y="94" textAnchor="middle" className={s.label} letterSpacing="3">NO RETREAT</text>
+        </g>
+      </g>}
     </g>
   );
 }

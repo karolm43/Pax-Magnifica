@@ -21,6 +21,8 @@ Two parts, and the user watches in between:
 
 ## Context
 
+Part 2 direction (user, 2026-12-25): "fajne niech robi niech też zrobi hero mahactów w tym drugim przeglądzie od nowa i niech będzie najbardziej cool jedyna uwaga animacje mają mieć wagę więc trochę terraform i stellar genesis nie rozumiem".
+
 The user's words (2026-12-25): "dajmy też 1 ticket astrze 6.3 do animacji może zobaczymy jak działa te zamrożone i przejrzeć starych".
 And the same day: "a co do astry niech ma pełnie władzy arystycznej niech jej nic nie ogranicza".
 
@@ -119,6 +121,17 @@ uv run pytest -q tests/test_signature_fx_guard.py
 - Windows and panels of other tickets: their look belongs to T-0882, T-0909 and T-0866.
 
 ## Progress
+
+- Part 2 started 2026-12-25 01:16:42 CET at `a4c1d99e`. Part 1 watched and approved with the direction above. First: Airo Shir Aur, `leaders/pok.json:1110`, `cardLore.ts:22`.
+- `activity.py:1301` identifies the fleet by its loss at the origin; `MahactFxMarks.tsx:65` now draws the arriving stacks in that player's colours under the Archon's hand. Next: visual inspection and planets. `DevFxPage.catalog.ts:145` named Arinam, not Meer; `PlanetCirclesLayer.tsx:30` gives token worlds their own centres. Check these against the painted map.
+- First three-frame visual pass: Meer and Avernus line up with the planet art. Replaced the transient ocean with a held blue disc and tightened the hero preview onto both hexes. `SignatureShot.module.css:17` now winds up before launch, `BattleVolley.tsx:1210` times the reaction to arrival; revisited Starlancer, Gravleash, Devotion and launch. Next: visual checks, then the remaining notes (`triggers.py:340` supplies implicit notes).
+- Inspected start/contact/settle sheets for the hero, revised planets and Part 1 marks and volleys. In both close and whole-board cameras the Terraform spot coincides with Meer, not Arinam (`HeroFxMarks.tsx:44`). `CardSignature.tsx:18` follows the hand or strategy surface, with a public fallback. Added the off-board and on-map signatures, including the return flip and the two Absolute Synergy transitions. Next: visual sheets, T-0917 jump/repair, tests and QA.
+- T-0917 previews implemented (`NomadFxMarks.tsx:28`, `signatureFx.ts:730`); waiting for live notes on merge. `winnu.py:368` is a private passive link, `:417` is an infantry placement and the PAX action is neither. Separated these and added routing/expiry tests (`KeyMomentStage.weld.test.tsx:150`). Next: typecheck, passive link test, visual sheet and remaining QA.
+- Checked the card sheet, fixed clipping during wind-up. Chose Edict from the redraw list (`mahact.py:222` names the defeated player); the token now carries their colour. Fixed the first typecheck's two-endpoint mark exclusion (`HeroFxMarks.tsx:984`); added tests for both jumps, Edict and the private gate. Next: map/battle sheet, lint, Vitest, guard and build.
+- TypeScript and ESLint green. Guard 2 passed / 1 failed: still missing the five Part 1 rows plus fourteen new keys. `test_signature_fx_guard.py:18` also omits `relics` from its document regex. Next: finish visual inspection and check the scoped Vitest results, then build and handoff.
+- 1,461 tests passed, including all new cases; two existing tooling suites fail at import as in Part 1. The start/impact/settle pass found a delayed token reveal (`SignatureMarks.module.css:289` starts departure invisible). Gave Recall its own withdrawal, lowered the touchdown height, shortened the assembly and prison wind-ups to stay in frame. Next: final gallery and production build.
+- Final visual sheet checked: both tokens now appear before release; the open blades, armour and vanes fit. `frontend/test-results/T-0148/index.html:1` indexes 29 stills with replay links. Next: record build result, verify preview availability and close for review.
+- Part 2 ended 2026-12-25 01:55:49 CET (39m 07s). Build passed, previews available, ready for review. Orchestrator handoff: `tests/test_signature_fx_guard.py:18` needs the relic prefix alongside the proposed rows; T-0917 supplies live jump and repair notes.
 
 - Part 1 started 2026-12-25 00:54:17 CET, `anim-lane`. Next: motion pass of both galleries and trace the battle events (ticket:72–79).
 - `BattleVolley.tsx:990` has planned and stationary firing paths; share the same shot renderer for both. `yin.py:476` gives a hit, not a kill. `muaat.py:1042` lacks a source; show arrival only. Starting isolated galleries on 8120/5290. No worktree graph; traced directly.
@@ -290,3 +303,72 @@ Open `http://127.0.0.1:5290/dev/fx` (e.g. `?fx=volley:nomad_flagship2` or `?fx=s
 ### Anti-vacuity
 
 The new tests exercise the production stores, exact mark and weapon identities, a nonmatching key/name, misses, repeat use and expiry. No production revert run; stopped at the red-run budget.
+
+### Part 2
+
+Start with [Benediction](http://127.0.0.1:5290/dev/fx?fx=hero:mahacthero), [Terraform](http://127.0.0.1:5290/dev/fx?fx=signature:promissory_notes:terraform) and [Stellar Genesis](http://127.0.0.1:5290/dev/fx?fx=signature:breakthroughs:muaatbt).
+The Terraform fixture pointed at Arinam, above and left of Meer. The new fixture and caption use Meer; both close and whole-board views put the ring on the named disc. Avernus is a token, not a printed planet. Its placement and hit disc move together; the public note has no former position, so there is no invented journey.
+
+**R64 §64.4 replacement, Airo Shir Aur.** A golden hand opens over the source. Three lines of command draw the displaced side's surviving stacks, in their own colour, into the adjacent system. Six blades of a prison meet on the combat hex at 3.4 s, kick back and settle around the `NO RETREAT` seal. No casualty sequence. An old entry without the displaced player does not conjure a fleet.
+
+**R64 §64.5.** First two rows supersede Part 1; Edict replaces the existing row. Keep Part 1's other three additions and Eidolon replacement. The last fourteen are new.
+
+| Component id | Faction | Tier | Board effect |
+|---|---|---|---|
+| `promissory_notes:terraform` | The Titans of Ul | A | Survey the named planet, raise the crust, flood the disc and settle green continents. Name, +1 resource, +1 influence and all three traits stay together (`terraces`). |
+| `breakthroughs:muaatbt` | The Embers of Muaat | A | Stellar Genesis: plasma condenses into a rim-lit world at the actual token centre. The name Avernus and arrival caption identify the destination on placement or relocation (`avernus`). |
+| `abilities:edict` | The Mahact Gene-Sorcerers | A | Crimson pincers grip the defeated player's command token, pull back and ram it into a vacant fleet slot (`edict`, battle window). |
+| `promissory_notes:dark_pact` | The Empyrean | B | Two trade goods separate from the note, one per named partner, only on the bonus (`darkPact`). |
+| `promissory_notes:blood_pact` | The Empyrean | B | Four votes rise behind the note when the bonus applies (`bloodPact`). |
+| `breakthroughs:keleresbt` | The Council Keleres | A | Sensor towers rise over Mecatol, the blast doors close and Custodia Vigilia is identified as gained exhausted (`vigilia`). |
+| `leaders:mahactcommander` | The Mahact Gene-Sorcerers | B | Il Na Viroset: two command tokens collide and leave the reactivated system as the turn ends (`recall`). |
+| `abilities:telepathic` | The Naalu Collective | B | The zero seal stamps the strategy card and announces first initiative (`telepathic`). |
+| `technologies:lgf` | The Winnu | A | The palace gate folds in and the placed infantry lands on Mecatol (`lazax`). Separate passive alpha and beta marks follow the desk's private links, not the exhaust animation. |
+| `breakthroughs:yinbt` | The Yin Brotherhood | A | Twin halves of the alliance seal lock together above the granted faction and commander from the note (`alliance`). |
+| `relics:shard` | Relic | A | A golden shard strikes the throne. Identify the recipient, +1 VP and, on transfer, the previous holder (`shard`). |
+| `relics:obsidian` | Relic | B | The black blade and a secret back move together; draw or discard without exposing the face (`obsidian`). |
+| `relics:thesilverflame` | Relic | A | A silver flame contracts then flares above the recorded outcome: a point on 10, home system purged otherwise. No second die (`silver`). |
+| `units:naaz_mech_space` | The Naaz-Rokha Alliance | B | The wings fold. Eidolon lands on the owner's side in combat or on the named system afterwards (`touchdown`). |
+| `breakthroughs:naazbt` | The Naaz-Rokha Alliance | A/B | Four plates close around the mech for Absolute Synergy (`maximum`, A). On the separate repair note the clamps seal a hot breach (`refit`, battle, B); on loss the card returns (`returnFrame`, B). |
+| `units:nomad_flagship` | The Nomad | A | Memoria: the destination clock opens first, space folds and the flagship recoils into the end of the reported hop (`memoria`). |
+| `units:nomad_flagship2` | The Nomad | A | Memoria II: three counter-rotating dials and delayed echoes of the same hull across the two ends of the hop (`memoriaII`). |
+
+Blood Ties: nothing to add. `winnu.py:155` is permission, not a second Custodians event. T-0917 remains necessary for actual Memoria hops and Maximum repair; the preview and tests use its contract. The existing space-to-ground note also works with the system embedded in the text.
+
+**ANIMATIONS_LORE rows** (replace the hero, Edict and Part 1 planet descriptions). Line numbers in the source column refer to `frontend/src/entities/lore/cardLore.ts` unless a different file is named.
+
+| id | card - what it does | what the SVG draws | fits? | reason (source) | idea from the lore |
+|---|---|---|---|---|---|
+| `hero:mahacthero` | Benediction - force the two fleets into combat | A raised hand pulls the moving player's stacks into a six-bladed lock. | yes | 22; `leaders/pok.json:1110` | The single gesture that turns an army against itself is larger than the fleet it commands. |
+| `signature:promissory_notes:terraform` | Terraform - attach and improve | A surveying ring encloses the planet; stone lifts, water floods in and coastlines settle. | yes | 221 | Three cycles of change happen on the existing world, not a floating diorama. |
+| `signature:breakthroughs:muaatbt` | Stellar Genesis - place or relocate Avernus | A vortex condenses at the token, darkens, then burns through its rim. | yes | 438 | Show the moment gravity takes hold before the crust cools. |
+| `signature:abilities:edict` | Edict - take a command token | Pincers close on the loser's triangle and force it into a gold recess. | yes | `mahact.py:222` | Carry the prison motif from the hero into the fleet pool. |
+| `signature:promissory_notes:dark_pact` | Both partners gain a trade good | A matched pair of coins separates over the actual note. | yes | 192 | The cargo changes hands without a visible crew. |
+| `signature:promissory_notes:blood_pact` | Add four votes | Four red standards rise as one behind the note. | yes | 186 | The delegation stands without a spoken instruction. |
+| `signature:breakthroughs:keleresbt` | Gain Custodia Vigilia | Spires rise in sequence; the relay lights switch on. | yes | 429 | Armoured doors close under a skyline of instruments. |
+| `signature:leaders:mahactcommander` | Activate again, return two tokens | A second command converges with the first; both lift away. | yes | 55; `mahact.py:810` | A second order overtakes the first, not another fleet move. |
+| `signature:abilities:telepathic` | Take first initiative | A zero strikes and settles on the card. | yes | 517, 577 | One shared thought turns into a physical seal. |
+| `signature:technologies:lgf` | Gate Folding - place infantry | Palace pillars close around a luminous aperture; infantry touches down. | yes | 362 | The old transit works wake under the capital. |
+| `signature:breakthroughs:yinbt` | Receive an alliance ability | Two identical halves meet above the exact ability source. | yes | 449 | Another brother takes the place of the first. |
+| `signature:relics:shard` | Gain or transfer a point | The faceted fragment seats in the throne under the new holder's name. | yes | 852 | One piece carries the authority of the whole. |
+| `signature:relics:obsidian` | Draw or discard a secret | A dark blade crosses the back of the card. | yes | 860 | The promise stays private even in the public animation. |
+| `signature:relics:thesilverflame` | Resolve the recorded roll | A compressed cold flame blooms above the consequence. | yes | 863; `relics_actions.py:571` | Leave the physical roll to the table and show only the aftermath. |
+| `signature:units:naaz_mech_space` | Return from space form | Vanes fold, boots land and the platform sends out two ripples. | yes | 681 | The launch in reverse, with the weight back on the boots. |
+| `signature:breakthroughs:naazbt` | Assemble Maximum | Four armoured sections lock around a single piece. | yes | 419, 616 | Synchronised operators turn four movements into one. |
+| `signature:breakthroughs:naazbt:repair` | Repair Maximum | Clamps close across a red breach and a green cross settles. | yes | `naaz.py:701`, T-0917 | Reuse the assembly's interlocking edges to mend the machine. |
+| `signature:breakthroughs:naazbt:return` | Return the card when Maximum is gone | The green card slides away from the field. | yes | `naaz.py:718` | The machine is gone, the shared control returns. |
+| `signature:units:nomad_flagship` | Memoria - jump | The exit clock opens before the entry, and the flagship draws the two apertures together. | yes | 641; T-0917 | It knows the destination before it moves. |
+| `signature:units:nomad_flagship2` | Memoria II - jump | Nested rose dials run against one another and the ship leaves two temporal echoes. | yes | 641; T-0917 | Carry the upgrade's reverse-order volley lenses into the map. |
+
+**Weight pass.** Starlancer buckles the order before sealing it. Gravleash lingers at the well before accelerating, the Devotion ram winds back and the Eidolon launch overshoots. All five Part 1 weapons gain a charge and a stronger contact/rebound. The target response follows actual hit flags and the weapon's own arrival time. No additional hit, loss, roll, audio or external art.
+
+**Files.** Under `frontend/src/`: `domains/game-shell/components/KeyMoments/{CardSignature,KeyMomentStage,heroBoardFx,keyMoments,signatureFx}` and `BottomHandDock/HandCard`; `domains/map/components/layers/{HeroBoardFxLayer,HeroFxMarks,MahactFxMarks,NomadFxMarks,WormholeLinkLayer}`; `shared/ui/SignatureMarks/{SignatureMarks,FieldArt.module.css}`; `domains/battle/{BattleSignatureFx,BattleVolley,SignatureShot.module.css,battleSignatureStore}`; `pages/DevFxPage` and its board and catalogue. Includes associated CSS modules and local tests. No engine changes.
+
+**QA and handoff**
+
+- `npm run build` passed in 6m 04s; Vite warned about chunks larger than 500 kB.
+- `npx tsc --noEmit -p tsconfig.app.json` passed after fixing the jump mark type. Ticket ESLint plus `BottomHandDock/HandCard.tsx` passed. `git diff --check` clean.
+- Scoped Vitest (`--maxWorkers=3 --testTimeout=20000`): 1,461 tests passed in 121 files. Two existing suites still fail before collection: `src/pages/fxGeometryViews.test.ts:8`, `src/pages/fxSheetsViews.test.ts:14`, `SyntaxError: Invalid or unexpected token` on the tooling import as in Part 1. No retries. Final visual tuning after these checks only changes motion timing and drawing geometry.
+- Tests cover wrong notes, repeat use, expiry, a mid-animation feed refresh, both surfaces of the landing, the recorded Silver Flame outcomes, gain/loss on transfer, private gate visibility, tokens and both jump endpoints. No full suites, Playwright behaviour suite, live multiplayer/reload or separate 1080p pass. Visual inspection used the running gallery at 2560×1440, not live events.
+- `uv run pytest -q tests/test_signature_fx_guard.py`: 2 passed, `test_every_recipe_has_a_row` failed. All 19 missing keys have a proposed row in this ticket. Orchestrator: paste both parts with the replacements above and include `relics` in the guard's `_COMPONENT` alternatives (`tests/test_signature_fx_guard.py:18`), or the three relics cannot match even with rows. No rules or guard edits here.
+- `frontend/test-results/T-0148/index.html`: 29 unique linked stills across both parts, no leftover frames or helpers. Preview left running: `/dev/fx` and `/dev/scene-fx` on `127.0.0.1:5290`, backend `127.0.0.1:8120` (all returned 200). No commit or push.

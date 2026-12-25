@@ -34,6 +34,11 @@ function play(
 afterEach(() => act(() => useBattleSignatureFx.getState().stop()));
 
 describe("BattleSignatureFx", () => {
+  it("Edict takes the defeated player's token, not Mahact's", () => {
+    play("edict", "mahact", "foe", { victim: { faction: "sol", color: "blue" } });
+    const { container } = render(<BattleSignatureFx attackerFaction="mahact" defenderFaction="sol" />);
+    expect(container.querySelector("image")?.getAttribute("href")).toContain("command_blu.png");
+  });
   it.each(BATTLE_MARKS)("%s draws inside the battle field", (mark) => {
     play(mark, "mentak", "self");
     const { container } = render(

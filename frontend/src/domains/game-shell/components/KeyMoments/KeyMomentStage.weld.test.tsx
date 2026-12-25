@@ -155,12 +155,25 @@ describe("field signatures", () => {
     ["units:mahact_mech", "starlancer", false],
     ["abilities:devotion", "devotion", true],
     ["units:naaz_mech", "eidolon", true],
+    ["units:naaz_mech_space", "touchdown", true],
+    ["units:naaz_mech_space", "touchdown", false],
+    ["breakthroughs:naazbt", "maximum", false],
+    ["breakthroughs:naazbt", "refit", true],
+    ["breakthroughs:keleresbt", "vigilia", false],
+    ["leaders:mahactcommander", "recall", false],
+    ["technologies:lgf", "lazax", false],
+    ["units:nomad_flagship", "memoria", false],
+    ["units:nomad_flagship2", "memoriaII", false],
   ] as const)("%s plays only on its public note, once per use, and releases the stage", (value, mark, battle) => {
     vi.useFakeTimers();
     if (!battle) gameRef.current = {};
     const note = fact({
       type: "ability_used", value, player_id: "p1", position: "000", victim: "p2",
       ...(mark === "devotion" && { units: { cruiser: 1 }, detail: "1 hit on dreadnought" }),
+      ...(mark === "refit" && { detail: "Eidolon Maximum repaired", planet: "meer" }),
+      ...(mark === "maximum" && { detail: "Eidolon Maximum in system 000" }),
+      ...(mark === "lazax" && { units: { infantry: 1 }, planet: "mr" }),
+      ...(mark.startsWith("memoria") && { source_position: "102" }),
     });
     const view = stageWith(entry(1, [{ ...note, value: `${value}_other` }]));
     const run = () => battle ? useBattleSignatureFx.getState().run : useHeroFx.getState().run;
@@ -173,10 +186,55 @@ describe("field signatures", () => {
         expect(run()).toMatchObject({ hitShip: "dreadnought", units: { cruiser: 1 }, lost: null });
       }
       if (!battle) expect(useHeroFx.getState().run?.areas?.[0].position).toBe("000");
+      if (mark.startsWith("memoria")) {
+        expect(useHeroFx.getState().run?.areas?.[1]).toMatchObject({ position: "102", kind: "loss" });
+      }
       act(() => { vi.advanceTimersByTime(run()!.recipe.ms + 1); });
       expect(run()).toBeNull();
       expect(useDiceGate.getState().scene).toBe(false);
     }
+  });
+
+  it.each([
+    ["promissory_notes:dark_pact", "you each gain 1 TG", /\+1 TG each: sol.*mentak/, 1200],
+    ["promissory_notes:blood_pact", "+4 votes", /\+4 votes: mentak/, 1200],
+    ["abilities:telepathic", null, /First in initiative: mentak/, 1200],
+    ["breakthroughs:yinbt", "alliance: Sol (Claire)", /Yin Ascendant: Sol \(Claire\)/, 3300],
+    ["breakthroughs:naazbt", "Eidolon Maximum gone - card returned to the play area", /Card returned/, 1200],
+    ["relics:obsidian", null, /Secret drawn: mentak/, 1200],
+    ["relics:obsidian", "discarded 1 secret objective", /Secret discarded: mentak/, 1200],
+    ["relics:thesilverflame", "rolled 10", /mentak · \+1 VP/, 3400],
+    ["relics:thesilverflame", "rolled 3", /mentak · Home system purged/, 3400],
+    ["relics:shard", null, /sol → mentak.*\+1 VP/, 2900],
+  ] as const)("%s announces the public outcome once, even across a feed refresh", (value, detail, name, ms) => {
+    vi.useFakeTimers();
+    const note = fact({ type: "ability_used", value, player_id: "p1", victim: "p2", detail });
+    const view = stageWith(entry(1, [{ ...note, value: `${value}_other` }]));
+    expect(view.queryByRole("status")).toBeNull();
+    const facts = value === "relics:shard" ? [
+      { ...note, player_id: "p2" }, note,
+      fact({ type: "relic", value: "shard", player_id: "p2", detail: "lost" }),
+      fact({ type: "relic", value: "shard", player_id: "p1", detail: "gained" }),
+    ] : [note];
+    feedRef.current = { ...feedRef.current!, entries: [entry(2, facts)], current_seq: 2 };
+    view.rerender(<KeyMomentStage />);
+    expect(view.getByRole("status", { name })).toBeTruthy();
+    if (ms === 1200) expect(view.queryByRole("button", { name: /Skip/ })).toBeNull();
+    act(() => { vi.advanceTimersByTime(ms - 1); });
+    view.rerender(<KeyMomentStage />);
+    expect(view.getByRole("status", { name })).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(view.queryByRole("status")).toBeNull();
+    expect(useDiceGate.getState().scene).toBe(false);
+  });
+
+  it("ignores a pact play, a PAX gate link, an ordinary move and an unrelated breakthrough note", () => {
+    const view = stageWith(entry(1, [
+      "promissory_notes:dark_pact", "promissory_notes:blood_pact", "technologies:lgf",
+      "units:nomad_flagship2", "breakthroughs:naazbt", "breakthroughs:yinbt", "relics:thesilverflame",
+    ].map((value) => fact({ type: "ability_used", value, player_id: "p1", position: "000" }))));
+    expect(view.queryByRole("status")).toBeNull();
+    expect(useHeroFx.getState().stageBusy).toBe(false);
   });
 });
 

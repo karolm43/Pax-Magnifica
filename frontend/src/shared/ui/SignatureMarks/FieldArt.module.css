@@ -7,7 +7,30 @@
 }
 
 .ram {
-  animation: collision calc(7 * var(--beat)) cubic-bezier(.59,.02,.9,.51) both;
+  animation: collision calc(7 * var(--beat)) cubic-bezier(.59,-.14,.9,.51) both;
+}
+.buckle { animation: buckle calc(9 * var(--beat)) both; }
+.recall { animation: withdraw calc(var(--len) * var(--beat)) calc(var(--at) * var(--beat)) both; }
+@keyframes withdraw {
+  0% { translate: 0; scale: 1; }
+  22% { translate: 0 6px; scale: 1.15 .84; }
+  50% { opacity: 1; }
+  100% { opacity: 0; translate: var(--tx) -88px; scale: .58 1; }
+}
+.claim { animation: confiscate calc(10 * var(--beat)) both; }
+@keyframes confiscate {
+  0%, 32% { translate: 117px; }
+  40% { translate: 127px; rotate: 8deg; animation-timing-function: ease-in; }
+  65% { translate: -5px; rotate: -4deg; scale: .88 1.1; }
+  76% { translate: 4px; rotate: 2deg; scale: 1.04 .95; }
+  92%, 100% { translate: 0; rotate: 0deg; scale: 1; }
+}
+@keyframes buckle {
+  0% { opacity: 0; }
+  18%, 54% { opacity: 1; scale: 1; }
+  60% { scale: 1.16 .72; translate: -9px 11px; }
+  72% { scale: .96 1.06; translate: 0; }
+  100% { scale: 1; }
 }
 
 .kick {
@@ -26,6 +49,27 @@
 .eclipse {
   animation: cool calc(7 * var(--beat)) ease-in-out calc(3 * var(--beat)) both;
 }
+.legend {
+  font: 700 13px system-ui;
+  text-anchor: middle;
+  fill: #fff;
+}
+.planetFall { animation: condense calc(6 * var(--beat)) both; }
+.land { animation: land calc(9 * var(--beat)) both; }
+@keyframes land {
+  0% { opacity: 0; translate: 0 -62px; }
+  23% { opacity: 1; translate: 0 -57px; animation-timing-function: ease-in; }
+  67% { translate: 0 8px; scale: 1.16 .82; }
+  79% { translate: 0 -5px; scale: .94 1.08; }
+  100% { translate: 0; scale: 1; }
+}
+@keyframes condense {
+  0% { opacity: 0; scale: .08; }
+  45% { opacity: 1; scale: 1.45; animation-timing-function: ease-in; }
+  72% { scale: .88; }
+  82% { scale: 1.08; }
+  100% { scale: 1; }
+}
 
 .foil {
   animation: deploy calc(4 * var(--beat)) cubic-bezier(.2,.8,.2,1) calc(3 * var(--beat)) both;
@@ -34,6 +78,7 @@
 @keyframes fallThrough {
   0% { offset-distance: 0%; opacity: 0; }
   12%, 90% { opacity: 1; }
+  52% { offset-distance: 42%; animation-timing-function: ease-in; }
   100% { offset-distance: 100%; opacity: 0; }
 }
 @keyframes collision {

@@ -54,8 +54,8 @@ import {
   isBattleRecipe,
   type SignatureFx,
 } from "./signatureFx";
-import type { HeroFxRecipe } from "./heroBoardFx";
-import type { BattleFxRecipe } from "@/domains/battle/battleSignatureStore";
+import type { SignatureRecipe } from "./signatureFx";
+import { CardSignature } from "./CardSignature";
 import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
 import { getRelicData } from "@/entities/lookup/relics";
 import { wormholeTokenImage, wormholeTokenName } from "@/entities/lookup/wormholeTokens";
@@ -138,7 +138,7 @@ export function momentSceneKey(moment: KeyMoment): string {
  * at most {@link MICRO_MS}. Nothing here blocks input; the moment is a notification, not a cut.
  * Works for both surfaces (map recipes and in-battle ones, RULES.md 64.5).
  */
-function microRecipe<T extends HeroFxRecipe | BattleFxRecipe>(recipe: T): T {
+function microRecipe<T extends SignatureRecipe>(recipe: T): T {
   const ms = Math.min(recipe.ms, MICRO_MS);
   // The glyphs run on a clock scaled to `ms` (shared/ui/SignatureMarks), so the sounds follow
   // the same compression and still land on their beats.
@@ -850,7 +850,7 @@ export function KeyMomentStage() {
   }, [current]);
 
   const signature: SignatureFx | undefined =
-    current?.kind === "signature" ? signatureRecipe(current.ability) : undefined;
+    current?.kind === "signature" ? signatureRecipe(current.ability, current.detail) : undefined;
   // A signature that can also resolve in a battle (T-0064, Watcher) draws inside the battle
   // window while it is open and on the map otherwise.
   const battleOpen = gameState?.activeCombat != null || gameState?.activeInvasion != null;
@@ -918,20 +918,21 @@ export function KeyMomentStage() {
   }, [sceneOn, setScene]);
   useEffect(() => () => setScene(false), [setScene]);
 
+  const effectMs = recipe?.ms;
   useEffect(() => {
     if (!current || shown === "wait") return;
     const next = () => setQueue((cur) => cur.slice(1));
     let timer: number;
     if (shown === "on") timer = window.setTimeout(() => setShown("leaving"), durationOf(current));
     else if (shown === "leaving")
-      timer = window.setTimeout(() => (recipe ? setShown("board") : next()), LEAVE_MS);
-    else timer = window.setTimeout(next, recipe?.ms ?? 0);
+      timer = window.setTimeout(() => (effectMs !== undefined ? setShown("board") : next()), LEAVE_MS);
+    else timer = window.setTimeout(next, effectMs ?? 0);
     return () => window.clearTimeout(timer);
-  }, [current, shown, recipe]);
+  }, [current, shown, effectMs]);
 
   // Efekt na mapie trwa tylko w stanie „board”; zdjęcie (koniec / Skip / nowa gra) czyści warstwę.
   useEffect(() => {
-    if (shown !== "board" || !current || !recipe) return;
+    if (shown !== "board" || !current || !recipe || "card" in recipe) return;
     // In-battle signature (F2): the battle window draws it over its own field, not the map.
     if (isBattleRecipe(recipe)) {
       const victimId =
@@ -1079,11 +1080,10 @@ export function KeyMomentStage() {
         planets: current.planets,
         units: signatureMapUnits(current),
         victim: victim ? { faction: victim.faction, color: victim.color } : null,
-        areas: current.positions.map((position) => ({
-          position,
-          self: true,
-          kind: "gain" as const,
-        })),
+        areas: [
+          ...current.positions.map((position) => ({ position, self: true, kind: "gain" as const })),
+          ...(current.sourcePosition ? [{ position: current.sourcePosition, self: true, kind: "loss" as const }] : []),
+        ],
       });
     } else return;
     return () => {
@@ -1122,6 +1122,11 @@ export function KeyMomentStage() {
     return (
       <>
         {blockingMarker}
+        {current.kind === "signature" && recipe && "card" in recipe && (
+          <CardSignature key={`${current.seq}-${recipe.mark}`} recipe={recipe} detail={current.detail}
+            local={me?.player_id === current.player} player={nameOf(player, current.player)}
+            other={nameOf(current.victim ? feed?.players[current.victim] : undefined, current.victim)} />
+        )}
         {current.kind === "converter" && (
           <ConverterCaption moment={current} player={player} />
         )}

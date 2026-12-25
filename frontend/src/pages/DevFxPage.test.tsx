@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as boardFx from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
 import { useHeroFx, fxTargets } from "@/domains/game-shell/components/KeyMoments/heroBoardFx";
-import { SIGNATURE_FX } from "@/domains/game-shell/components/KeyMoments/signatureFx";
+import { MAXIMUM_REPAIR, MAXIMUM_RETURN, SIGNATURE_FX } from "@/domains/game-shell/components/KeyMoments/signatureFx";
 import { HERO_BATTLE_FX } from "@/domains/game-shell/components/KeyMoments/heroBattleFx";
 import { useBattleSignatureFx } from "@/domains/battle/battleSignatureStore";
 import { WEAPONS } from "@/domains/battle/SignatureShot";
@@ -48,6 +48,8 @@ describe("/dev/fx catalogue", () => {
     const listed = new Set(FX_CATALOG.map((e) => e.recipe));
     const tables: [string, unknown][] = [
       ...Object.entries(SIGNATURE_FX).map(([key, s]): [string, unknown] => [key, s.recipe]),
+      ["breakthroughs:naazbt:return", MAXIMUM_RETURN.recipe],
+      ["breakthroughs:naazbt:repair", MAXIMUM_REPAIR.recipe],
       // Map signatures that also play inside the battle window (Watcher, T-0135).
       ...Object.entries(SIGNATURE_FX).flatMap(([key, s]): [string, unknown][] =>
         s.battle ? [[`${key}:battle`, s.battle]] : [],
@@ -105,6 +107,9 @@ describe("DevFxPage", () => {
     renderPage();
     const list = screen.getByRole("navigation", { name: "Animations" });
     expect(within(list).getAllByRole("button")).toHaveLength(FX_CATALOG.length);
+
+    fireEvent.click(within(list).getByRole("button", { name: /^Dark Pact/ }));
+    expect(screen.getByRole("status", { name: /\+1 TG each/ })).toBeTruthy();
 
     fireEvent.click(within(list).getByRole("button", { name: /^Orbital Drop/ }));
     expect(useHeroFx.getState().run?.heroId).toBe("abilities:orbital_drop");

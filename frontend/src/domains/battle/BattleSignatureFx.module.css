@@ -76,7 +76,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .layer:is([data-mark="gravleash"], [data-mark="devotion"], [data-mark="eidolon"]) .mark {
+  .layer:is([data-mark="gravleash"], [data-mark="devotion"], [data-mark="eidolon"], [data-mark="touchdown"], [data-mark="refit"], [data-mark="edict"]) .mark {
     animation: none;
   }
 

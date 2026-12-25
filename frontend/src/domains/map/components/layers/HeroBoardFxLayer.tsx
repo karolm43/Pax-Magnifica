@@ -21,7 +21,7 @@ import { MarkDefs, TileMarks, flashPoint, heroPods } from "./HeroFxMarks";
 import { StellarConverterDefs, StellarConverterMark } from "./StellarConverterMark";
 import { CreussFxDefs, SingularityRiftMark, WormholePortalMark } from "./CreussFxMarks";
 import { EmpyreanFxDefs, VoidWingMark, VoidTetherMark } from "./EmpyreanFxMarks";
-import { NomadFxDefs, TimeWarpMark } from "./NomadFxMarks";
+import { MemoriaJump, NomadFxDefs, TimeWarpMark } from "./NomadFxMarks";
 import { KeyholeMark, YssarilFxDefs } from "./YssarilFxMarks";
 import { BenedictionMark, MahactFxDefs } from "./MahactFxMarks";
 import { DevourMark, NekroFxDefs } from "./NekroFxMarks";
@@ -330,7 +330,9 @@ export function HeroBoardFxLayer({
   const pods = recipe.mark === "drop" ? heroPods(targets, run) : undefined;
   // The flash spreads from the effect's first target - its planet when the run names one, else
   // the system centre (RULES.md 64.5), never from the middle of the whole map.
-  const flashTile = targets[0];
+  const flashTile = recipe.mark === "benediction"
+    ? byPosition.get(run.areas?.find((a) => a.kind === "benediction")?.position ?? "")
+    : targets[0];
   const flashAt = flashTile
     ? flashPoint(flashTile, run.planets)
     : { x: contentSize.width / 2, y: contentSize.height / 2 };
@@ -440,7 +442,11 @@ export function HeroBoardFxLayer({
           <MarkDefs />
         )}
         {recipe.mark === "benediction" && benediction && (
-          <BenedictionMark from={benediction.from} to={benediction.to} />
+          <BenedictionMark {...benediction} moved={run.victim} />
+        )}
+        {(recipe.mark === "memoria" || recipe.mark === "memoriaII") && areaTiles.length === 2 && (
+          <MemoriaJump from={areaTiles[1]} to={areaTiles[0]} upgraded={recipe.mark === "memoriaII"}
+            owner={run.color ? { color: run.color, faction: run.faction } : undefined} />
         )}
         {/* Eanautic: the two systems in the order of the areas (left, home). */}
         {recipe.mark === "dive" && areaTiles.length >= 2 && (
@@ -465,7 +471,7 @@ export function HeroBoardFxLayer({
           <WormholePortalMark key={`closing-${tile.position}`} tile={tile} token={run.heroId} closing />
         ))}
         {targets.map((tile, index) =>
-          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "dive" || recipe.mark === "survival" || recipe.mark === "orchestra" ? null : recipe.mark === "signal" ? (
+          recipe.mark === "rift" || recipe.mark === "tether" || recipe.mark === "benediction" || recipe.mark === "memoria" || recipe.mark === "memoriaII" || recipe.mark === "dive" || recipe.mark === "survival" || recipe.mark === "orchestra" ? null : recipe.mark === "signal" ? (
             <SignalMark key={tile.position} tile={tile} index={index} />
           ) : recipe.mark === "coil" ? (
             <CoilMark key={tile.position} tile={tile} index={index} />
